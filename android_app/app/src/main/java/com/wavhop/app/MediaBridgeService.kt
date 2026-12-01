@@ -247,7 +247,31 @@ class MediaBridgeService : Service() {
         }
     }
 
+    private fun releaseMediaSession(deviceId: String) {
+        mediaSessions.remove(deviceId)?.let { session ->
+            try {
+                session.setPlaybackState(
+                    PlaybackStateCompat.Builder()
+                        .setState(PlaybackStateCompat.STATE_NONE, 0L, 0f)
+                        .build()
+                )
+                session.setMetadata(null)
+                session.isActive = false
+                session.release()
+            } catch (_: Exception) {
+            }
+        }
+        volumeProviders.remove(deviceId)
+    }
+
     private fun updateMediaSessionForState(profile: PairedPcProfile, state: DecryptedPcMediaState) {
+        if (state.isStopped) {
+            // Completely release MediaSessionCompat when PC stops/quits/turns off so Android System UI
+            // and paired smartwatches immediately dismiss the media card instead of keeping stale buttons
+            releaseMediaSession(profile.deviceId)
+            return
+        }
+
         val session = getOrCreateMediaSession(profile, state.volumePercent)
         volumeProviders[profile.deviceId]?.currentVolume = state.volumePercent.coerceIn(0, 100)
 
@@ -313,6 +337,9 @@ class MediaBridgeService : Service() {
         val activeState = decision.activeState
 
         if (decision.shouldDismissNotification || activeId == null || activeState == null) {
+            for (deviceId in mediaSessions.keys.toList()) {
+                releaseMediaSession(deviceId)
+            }
             nm.cancel(MEDIA_NOTIFICATION_ID)
             nm.notify(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
             return
@@ -689,8 +716,10 @@ class MediaBridgeService : Service() {
 
                 val plaintextJson = enrichedCommand.toJsonString()
                 val encryptedBase64 = AesGcmCrypto.encrypt(plaintextJson, profile.aesKeyBase64)
+                val isLifecycleAction = command.action == "pair_ack" || command.action == "client_unpaired"
                 val mqttMsg = MqttMessage(encryptedBase64.toByteArray(Charsets.UTF_8)).apply {
-                    qos = 1
+                    // Use QoS 0 for real-time playback/volume controls so offline clicks are never queued and replayed later
+                    qos = if (isLifecycleAction) 1 else 0
                     isRetained = false
                 }
                 client.publish(profile.controlTopic, mqttMsg)

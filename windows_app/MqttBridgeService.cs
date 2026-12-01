@@ -87,8 +87,8 @@ public sealed class MqttBridgeService : IAsyncDisposable
             .WithClientId($"wavhop-win-{profile.DeviceId}-{Environment.MachineName}")
             .WithTcpServer(host, port)
             .WithCredentials(profile.PcMqttUsername, profile.PcMqttPassword)
-            .WithCleanSession(false)
-            .WithKeepAlivePeriod(TimeSpan.FromSeconds(25))
+            .WithCleanSession(true)
+            .WithKeepAlivePeriod(TimeSpan.FromSeconds(15))
             .WithWillTopic(profile.StateTopic)
             .WithWillPayload(Encoding.UTF8.GetBytes(encryptedLwtBase64))
             .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
@@ -112,14 +112,7 @@ public sealed class MqttBridgeService : IAsyncDisposable
 
         if (e.Mode == PowerModes.Suspend)
         {
-            try
-            {
-                await PublishStateAsync(CreateStoppedPayload(profile));
-                await _mqttClient.DisconnectAsync();
-            }
-            catch
-            {
-            }
+            await PublishOfflineAndDisconnectAsync();
         }
         else if (e.Mode == PowerModes.Resume)
         {
@@ -131,15 +124,28 @@ public sealed class MqttBridgeService : IAsyncDisposable
     {
         try
         {
-            var profile = _profileProvider();
-            if (profile.IsPaired && _mqttClient.IsConnected)
-            {
-                PublishStateAsync(CreateStoppedPayload(profile)).GetAwaiter().GetResult();
-                _mqttClient.DisconnectAsync().GetAwaiter().GetResult();
-            }
+            PublishOfflineAndDisconnectAsync().GetAwaiter().GetResult();
         }
         catch
         {
+        }
+    }
+
+    public async Task PublishOfflineAndDisconnectAsync()
+    {
+        var profile = _profileProvider();
+        if (!_mqttClient.IsConnected || !profile.IsPaired)
+            return;
+
+        try
+        {
+            using var shutdownCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await PublishStateInternalAsync(CreateStoppedPayload(profile), shutdownCts.Token);
+            await _mqttClient.DisconnectAsync(cancellationToken: shutdownCts.Token);
+        }
+        catch
+        {
+            // Broker LWT acts as fallback if the network has already dropped
         }
     }
 
@@ -358,6 +364,17 @@ public sealed class MqttBridgeService : IAsyncDisposable
                     return;
                 }
 
+                // Ignore stale transport/volume commands older than 15 seconds so queued clicks never fire late
+                if (control.TimestampMs > 0)
+                {
+                    long ageMs = Math.Abs(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - control.TimestampMs);
+                    if (ageMs > 15_000)
+                    {
+                        Console.WriteLine($"[MqttBridge] Dropping stale control command '{control.Action}' ({ageMs}ms old).");
+                        return;
+                    }
+                }
+
                 await _gsmtcService.ExecuteControlAsync(control);
             }
         }
@@ -367,7 +384,10 @@ public sealed class MqttBridgeService : IAsyncDisposable
         }
     }
 
-    public async Task PublishStateAsync(EncryptedStatePayloadV1 state)
+    public Task PublishStateAsync(EncryptedStatePayloadV1 state) =>
+        PublishStateInternalAsync(state, _cts.Token);
+
+    private async Task PublishStateInternalAsync(EncryptedStatePayloadV1 state, CancellationToken cancellationToken)
     {
         if (!_mqttClient.IsConnected)
             return;
@@ -394,7 +414,7 @@ public sealed class MqttBridgeService : IAsyncDisposable
                 .WithRetainFlag(true)
                 .Build();
 
-            await _mqttClient.PublishAsync(message, _cts.Token);
+            await _mqttClient.PublishAsync(message, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -404,25 +424,15 @@ public sealed class MqttBridgeService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _cts.Cancel();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionEnding -= OnSessionEnding;
         NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         _gsmtcService.StateChanged -= PublishStateAsync;
 
-        var profile = _profileProvider();
-        if (_mqttClient.IsConnected && profile.IsPaired)
-        {
-            try
-            {
-                await PublishStateAsync(CreateStoppedPayload(profile));
-                await _mqttClient.DisconnectAsync();
-            }
-            catch
-            {
-            }
-        }
+        // Publish retained "stopped" BEFORE cancelling _cts so paired Android devices dismiss controls immediately
+        await PublishOfflineAndDisconnectAsync();
 
+        _cts.Cancel();
         _mqttClient.Dispose();
         _cts.Dispose();
     }

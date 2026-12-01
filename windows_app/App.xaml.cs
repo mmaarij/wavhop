@@ -138,6 +138,18 @@ public partial class App : System.Windows.Application
         _statusWindow.Activate();
     }
 
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        try
+        {
+            _mqttBridge?.PublishOfflineAndDisconnectAsync().GetAwaiter().GetResult();
+        }
+        catch
+        {
+        }
+    }
+
     private async void ShutdownApplication()
     {
         if (_notifyIcon != null)
