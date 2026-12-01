@@ -268,10 +268,12 @@ The installable debug APK is output to `android_app/app/build/outputs/apk/debug/
 
 ---
 
-## Oracle Cloud (`VM.Standard.A1.Flex`) Setup & CI/CD Auto-Deployment
+## Oracle Cloud Always Free Setup & CI/CD Auto-Deployment
 
-### 1. Provision the Always Free ARM Instance
-1. In the [Oracle Cloud Console](https://cloud.oracle.com/), create a **Canonical Ubuntu 22.04/24.04 (aarch64)** instance using shape **`VM.Standard.A1.Flex`** (e.g., 2 OCPUs / 12 GB RAM) with a public IPv4 address.
+### 1. Provision the Always Free Instance
+1. In the [Oracle Cloud Console](https://cloud.oracle.com/), create a **Canonical Ubuntu 22.04/24.04** instance using either Always Free shape with a public IPv4 address:
+   - **`VM.Standard.E2.1.Micro`** (x86_64, 1 OCPU / 1 GB RAM - `setup_oci.sh` automatically adds a 2 GB swapfile for Docker builds), or
+   - **`VM.Standard.A1.Flex`** (ARM64 / aarch64).
 2. In your VCN **Default Security List**, add **Ingress Rules** for source `0.0.0.0/0` allowing:
    - **TCP `80,443`** (Caddy HTTPS & Let's Encrypt ACME challenge)
    - **TCP `8883`** (Mosquitto MQTTS TLS relay)
