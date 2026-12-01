@@ -6,9 +6,20 @@
   End-to-end encrypted (<code>AES-256-GCM</code>) cross-device media bridge replicating <strong>Spotify Connect</strong> for any media playing on Windows PCs, surfaced as a native Android lock-screen &amp; quick-settings media notification.
 </p>
 
+<p align="center">
+  <a href="https://github.com/mmaarij/wavhop/releases/latest">
+    <img src="https://img.shields.io/github/v/release/mmaarij/wavhop?label=Latest%20Release&color=EAB308&style=for-the-badge" alt="Latest Release" />
+  </a>
+  <a href="https://wavhop.statuspage.me/">
+    <img src="https://img.shields.io/badge/Relay%20Status-wavhop.statuspage.me-22C55E?style=for-the-badge" alt="Relay Status" />
+  </a>
+</p>
+
 ---
 
 **wavhop** is an open-source, end-to-end encrypted (`AES-256-GCM`) cross-device media bridge that replicates **Spotify Connect** for *any* media playing on one or more Windows PCs (YouTube Music in a browser, Spotify, VLC, local video/audio players) and surfaces it as a **native Android system media notification** (lock screen, quick settings media card, seek scrubber, and physical hardware volume buttons) without needing to open the Android app during daily use.
+
+> **Live Relay Status:** Check real-time uptime and latency for the hosted MQTT relay at **[https://wavhop.statuspage.me/](https://wavhop.statuspage.me/)**.
 
 ---
 
@@ -17,8 +28,30 @@
 - **Bypasses Wi-Fi Client Isolation:** Traditional tools (KDE Connect, Windows Phone Link) rely on local subnet discovery (`mDNS`/UDP), which fails on university/student accommodation Wi-Fi and public networks with AP/client isolation enabled, while Bluetooth AVRCP is limited in range and reliability.
 - **Cross-Network Cloud Relay:** Both the Windows PC and Android phone connect outward over TLS (`mqtts://` on port `8883`) to a lightweight Eclipse Mosquitto 2.x broker hosted on an Oracle Cloud Always Free ARM VM (`VM.Standard.A1.Flex`), enabling sub-second control even when the PC is on restrictive Wi-Fi and the phone is on 5G cellular data.
 - **Zero-Config & Privacy-First (E2EE):** Pairing is performed once by scanning a QR code generated on the Windows PC. All track metadata, album artwork, playback state, and remote commands are **End-to-End Encrypted (`AES-256-GCM`)** using a 256-bit key shared strictly via the QR code. The cloud broker only ever relays opaque Base64 ciphertext.
-- **Multi-PC Arbitration:** One Android phone can pair with multiple Windows PCs (e.g., *"Work Laptop"*, *"Gaming Rig"*) and automatically switch lock-screen media and volume control to whichever PC is actively playing.
+- **Multi-PC Arbitration:** One Android device can pair with multiple Windows PCs (e.g., *"Work Laptop"*, *"Gaming Rig"*) and automatically switch lock-screen media and volume control to whichever PC is actively playing.
+- **Multi-Android Device Sync (Phone, Tablet & More):** One Windows PC can be paired with multiple Android devices at the same time (phone, tablet, secondary device). Mosquitto fans out encrypted state updates to all paired Android devices simultaneously, and any of them can control playback and master volume in real time.
 - **Automatic Smartwatch & Fitness Band Support:** Because wavhop uses native Android `MediaSessionCompat` and `VolumeProviderCompat` controls, any paired smartwatch or fitness band (Wear OS, Galaxy Watch, Garmin, Xiaomi/Amazfit bands, etc.) automatically mirrors track info, playback buttons, and PC volume controls right on your wrist with zero extra setup.
+
+---
+
+## Download & Installation
+
+Pre-built binaries for Windows and Android are published automatically on the **[GitHub Releases](https://github.com/mmaarij/wavhop/releases/latest)** page.
+
+### 1. Install on Windows (Windows 10 / 11 x64)
+1. Download **`Wavhop-Setup-win-x64.exe`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest) *(or grab `Wavhop-win-x64.exe` if you prefer a portable standalone binary)*.
+2. Run the installer (no administrator/UAC prompt required - installs per-user to `%LOCALAPPDATA%\Programs\wavhop` with optional Windows sign-in auto-start).
+3. wavhop runs quietly in your **System Tray**. Open it to customize your PC's friendly name, check paired Android devices, or click **`CHECK UPDATES`** whenever a newer release is available.
+4. *(Uninstalling via Windows **Settings → Apps → Installed Apps** cleanly removes the executable, Start Menu shortcut, auto-start registry entry, and all stored DPAPI credentials.)*
+
+### 2. Install on Android (Android 8.0+ Phone or Tablet)
+1. Download **`Wavhop-android.apk`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest) onto your Android device and install it (enable *"Install unknown apps"* for your browser/files app if prompted).
+2. Open **wavhop** and grant **Notifications** and **Unrestricted Battery** when prompted so the background bridge stays alive with the screen off and automatically reconnects after phone restarts.
+
+### 3. Pair via QR Code (Zero-Config)
+1. On your Windows PC, open wavhop from the System Tray and click **`PAIR ANDROID PHONE (QR)`**.
+2. On your Android device, tap **`PAIR PC (SCAN QR)`** and scan the QR code on your monitor.
+3. The QR window on Windows automatically flashes **`PAIRED!`** and closes. You never need to open the Android app again - play any audio or video on your PC and native controls (with album artwork, live seek bar, and hardware volume button support) will appear on your phone, tablet, and paired smartwatch!
 
 ---
 
