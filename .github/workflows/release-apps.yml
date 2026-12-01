@@ -36,6 +36,7 @@ jobs:
         run: dotnet test windows_app/Wavhop.sln -c Release
 
       - name: Publish Single-File Self-Contained Wavhop.exe
+        shell: pwsh
         run: |
           dotnet publish windows_app/Wavhop.csproj `
             -c Release `
@@ -45,7 +46,6 @@ jobs:
             -p:AssemblyVersion=${{ env.APP_VERSION }}.0 `
             -p:FileVersion=${{ env.APP_VERSION }}.0 `
             -o windows_app/release-out
-          Copy-Item "windows_app/release-out/Wavhop.exe" "windows_app/release-out/Wavhop-win-x64.exe"
 
       - name: Build Inno Setup Installer (Wavhop-Setup-win-x64.exe)
         shell: pwsh
@@ -64,13 +64,17 @@ jobs:
           }
           & $isccPath "/DMyAppVersion=${{ env.APP_VERSION }}" "/DPublishDir=..\release-out" "windows_app\installer\WavhopSetup.iss"
 
+          New-Item -ItemType Directory -Force -Path "windows_app/dist" | Out-Null
+          Copy-Item "windows_app/installer-out/Wavhop-Setup-win-x64.exe" "windows_app/dist/Wavhop-Setup-win-x64.exe"
+          Copy-Item "windows_app/release-out/Wavhop.exe" "windows_app/dist/Wavhop-win-x64.exe"
+          Get-ChildItem "windows_app/dist"
+
       - name: Upload Windows Installer & Portable Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wavhop-windows
-          path: |
-            windows_app/installer-out/Wavhop-Setup-win-x64.exe
-            windows_app/release-out/Wavhop-win-x64.exe
+          path: windows_app/dist/*
+          if-no-files-found: error
 
   build-android:
     name: Build & Test Android App (APK)
@@ -104,6 +108,7 @@ jobs:
         with:
           name: wavhop-android
           path: android_app/app/build/outputs/apk/debug/Wavhop-android.apk
+          if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release (v1.0.${{ github.run_number }})
@@ -123,6 +128,9 @@ jobs:
           name: wavhop-android
           path: release-assets
 
+      - name: Verify Downloaded Release Assets
+        run: ls -lh release-assets
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -130,6 +138,7 @@ jobs:
           name: Wavhop ${{ env.RELEASE_TAG }}
           generate_release_notes: true
           make_latest: true
+          fail_on_unmatched_files: true
           files: |
             release-assets/Wavhop-Setup-win-x64.exe
             release-assets/Wavhop-win-x64.exe
