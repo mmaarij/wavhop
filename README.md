@@ -7,6 +7,9 @@
 </p>
 
 <p align="center">
+  <a href="https://wavhop.tech/">
+    <img src="https://img.shields.io/badge/Website-wavhop.tech-FF523F?style=for-the-badge" alt="Website" />
+  </a>
   <a href="https://github.com/mmaarij/wavhop/releases/latest">
     <img src="https://img.shields.io/github/v/release/mmaarij/wavhop?label=Latest%20Release&color=EAB308&style=for-the-badge" alt="Latest Release" />
   </a>
@@ -26,7 +29,7 @@
 ## Why wavhop Exists
 
 - **Bypasses Wi-Fi Client Isolation:** Traditional tools (KDE Connect, Windows Phone Link) rely on local subnet discovery (`mDNS`/UDP), which fails on university/student accommodation Wi-Fi and public networks with AP/client isolation enabled, while Bluetooth AVRCP is limited in range and reliability.
-- **Cross-Network Cloud Relay:** Both the Windows PC and Android phone connect outward over TLS (`mqtts://` on port `8883`) to a lightweight Eclipse Mosquitto 2.x broker hosted on an Oracle Cloud Always Free ARM VM (`VM.Standard.A1.Flex`), enabling sub-second control even when the PC is on restrictive Wi-Fi and the phone is on 5G cellular data.
+- **Cross-Network Cloud Relay:** Both the Windows PC and Android phone connect outward over TLS (`mqtts://` on port `8883`) to a lightweight Eclipse Mosquitto 2.x broker hosted on an Oracle Cloud Always Free VM, enabling sub-second control even when the PC is on restrictive Wi-Fi and the phone is on mobile data.
 - **Zero-Config & Privacy-First (E2EE):** Pairing is performed once by scanning a QR code generated on the Windows PC. All track metadata, album artwork, playback state, and remote commands are **End-to-End Encrypted (`AES-256-GCM`)** using a 256-bit key shared strictly via the QR code. The cloud broker only ever relays opaque Base64 ciphertext.
 - **Multi-PC Arbitration:** One Android device can pair with multiple Windows PCs (e.g., *"Work Laptop"*, *"Gaming Rig"*) and automatically switch lock-screen media and volume control to whichever PC is actively playing.
 - **Multi-Android Device Sync (Phone, Tablet & More):** One Windows PC can be paired with multiple Android devices at the same time (phone, tablet, secondary device). Mosquitto fans out encrypted state updates to all paired Android devices simultaneously, and any of them can control playback and master volume in real time.
@@ -62,9 +65,18 @@ wavhop/
 ├── .github/
 │   └── workflows/
 │       ├── deploy-cloud.yml            # GitHub Actions CI/CD: runs pytest & auto-deploys cloud_app to OCI VM
-│       └── release-apps.yml            # GitHub Actions Release: builds & publishes Wavhop-win-x64.exe & Wavhop-android.apk
-├── GEMINI.md                           # Strict architectural, topic, and cryptographic invariants
+│       ├── deploy-pages.yml            # GitHub Actions Pages: deploys website/ to wavhop.tech
+│       └── release-apps.yml            # GitHub Actions Release: builds & publishes Windows installer/portable & Android APK
 ├── README.md                           # Full project documentation & deployment guide
+├── assets/                             # Brand SVG/ICO artwork and social banner assets
+├── website/                            # Static landing page hosted on GitHub Pages (https://wavhop.tech)
+│   ├── index.html                      # Interactive bridge preview, live release downloads & SEO/OG metadata
+│   ├── styles.css                      # Responsive deep-carbon & warm-yellow stylesheet
+│   ├── app.js                          # Live demo controller, GitHub Releases fetcher & relay health check
+│   ├── CNAME                           # Custom domain configuration (wavhop.tech)
+│   ├── robots.txt / sitemap.xml        # Search engine crawl & indexing files
+│   ├── site.webmanifest / favicon.ico
+│   └── assets/                         # Logo SVGs, apple-touch-icon.png & 1200x630 og-image.png
 ├── cloud_app/                          # Dockerized Mosquitto 2.x + Dynamic Security, FastAPI provisioner, Caddy TLS
 │   ├── docker-compose.yml
 │   ├── .env.example
@@ -86,7 +98,7 @@ wavhop/
 │   │       ├── test_registration.py    # Provisioning, entropy, aes_key rejection & rate-limit tests
 │   │       └── test_mosquitto_acls.py  # Cross-tenant & PC/Phone directional ACL isolation tests
 │   └── deploy/
-│       └── setup_oci.sh                # Oracle Cloud Ubuntu ARM firewall (UFW/iptables), Docker & cert reload hook
+│       └── setup_oci.sh                # Oracle Cloud Ubuntu firewall (iptables), Docker & cert reload hook
 ├── windows_app/                        # C# (.NET 8) WPF System Tray app, SMTC, CoreAudio, DPAPI, QRCoder
 │   ├── Wavhop.sln
 │   ├── Wavhop.csproj
@@ -101,14 +113,18 @@ wavhop/
 │   │   ├── AesGcmCryptoService.cs      # Base64([12-byte IV][UTF-8 ciphertext][16-byte GCM tag])
 │   │   ├── ProvisioningClient.cs       # HTTPS client for POST /api/v1/devices/register
 │   │   ├── SecureStorageService.cs     # Windows DPAPI (ProtectedData) encrypted credential storage
-│   │   └── StartupRegistryService.cs   # HKCU\...\Run auto-start manager
+│   │   ├── StartupRegistryService.cs   # HKCU\...\Run auto-start manager
+│   │   └── UpdateCheckerService.cs     # GitHub Releases auto-updater (installer & portable support)
 │   ├── Views/
-│   │   ├── TrayStatusWindow.xaml(.cs)  # Deep-carbon & warm-yellow status window with live artwork & session view
+│   │   ├── TrayStatusWindow.xaml(.cs)  # Deep-carbon & warm-yellow status window with live artwork & relay status
 │   │   └── QrPairingModal.xaml(.cs)    # QRCoder v1 E2EE pairing modal
+│   ├── installer/
+│   │   └── WavhopSetup.iss             # Inno Setup 6 per-user Windows installer & clean uninstaller script
 │   └── Wavhop.Tests/
 │       ├── Wavhop.Tests.csproj
 │       ├── AesGcmCryptoServiceTests.cs # Cross-platform vector, IV randomness & tamper rejection tests
-│       └── ProtocolSerializationTests.cs
+│       ├── ProtocolSerializationTests.cs
+│       └── UpdateCheckerServiceTests.cs
 └── android_app/                        # Kotlin, Jetpack Compose, CameraX + ML Kit, Multi-PC MediaSessionCompat
     ├── build.gradle.kts
     ├── settings.gradle.kts
@@ -125,17 +141,22 @@ wavhop/
             │   │   │   └── AesGcmCrypto.kt             # javax.crypto AES/GCM/NoPadding matching C# binary layout
             │   │   ├── data/
             │   │   │   ├── ProtocolModels.kt           # v1 QR validator, DecryptedPcMediaState & ControlCommandPayloadV1
-            │   │   │   └── PairedPcRepository.kt       # EncryptedSharedPreferences store & reactive StateFlows
+            │   │   │   ├── PairedPcRepository.kt       # EncryptedSharedPreferences store & reactive StateFlows
+            │   │   │   └── AndroidUpdateChecker.kt     # GitHub Releases update checker for signed APK releases
             │   │   ├── service/
+            │   │   │   ├── KeepAliveWorker.kt          # Periodic WorkManager background service watchdog
             │   │   │   └── MultiPcSessionArbitrator.kt # Multi-PC active session priority & stale timeout arbitrator
             │   │   └── ui/
             │   │       ├── theme/Theme.kt              # Unified deep-carbon (#0A0A0A) & warm-yellow (#EAB308/#FACC15) theme
-            │   │       ├── MainViewModel.kt            # MVVM state holder
+            │   │       ├── MainViewModel.kt            # MVVM state holder & UI-only relay health checker
             │   │       ├── DashboardScreen.kt          # Paired PCs table, live badges, album art & controls
             │   │       └── QrScannerScreen.kt          # CameraX + Google ML Kit Barcode Scanner
-            │   └── res/drawable/ic_laptop.xml
+            │   └── res/
+            │       ├── drawable/                       # Adaptive launcher vector layers & notification icon
+            │       └── mipmap-anydpi-v26/              # Adaptive launcher icon definitions
             └── test/java/com/wavhop/app/
                 ├── AesGcmCryptoTest.kt                 # Cross-platform C# <-> Kotlin vector & v1 schema tests
+                ├── AndroidUpdateCheckerTest.kt         # Release version comparison & APK selection tests
                 └── MultiPcSessionArbitratorTest.kt     # Multi-PC switching, fallback & LWT/timeout tests
 ```
 
@@ -186,7 +207,7 @@ When a Windows PC calls `POST /api/v1/devices/register`, `cloud_app` provisions 
   "status": "playing",
   "title": "Your Cat",
   "artist": "Slaughter Beach, Dog",
-  "album": "Birdie",
+  "album": "Motorcycle.jpg",
   "position_ms": 153000,
   "duration_ms": 199000,
   "volume_percent": 65,
@@ -274,8 +295,9 @@ curl https://<your-domain>/health
 ```
 
 ### 3. Automatic GitHub Actions Deployment & App Releases
-- **Cloud Auto-Deploy ([deploy-cloud.yml](file:///d:/Programming/wavhop/.github/workflows/deploy-cloud.yml)):** Every push to `main` touching `cloud_app/**` automatically runs `pytest` and deploys updates to your Oracle VM over SSH without touching your `.env` or persistent Docker volumes (`mosquitto_data`, `caddy_data`). Add these three repository secrets in **GitHub → Settings → Secrets and variables → Actions**:
-  - `OCI_HOST`: `92.5.138.32`
+- **Cloud Auto-Deploy ([deploy-cloud.yml](.github/workflows/deploy-cloud.yml)):** Every push to `main` touching `cloud_app/**` automatically runs `pytest` and deploys updates to your Oracle VM over SSH without touching your `.env` secrets or persistent Docker volumes (`mosquitto_data`, `caddy_data`). Add these three repository secrets in **GitHub → Settings → Secrets and variables → Actions**:
+  - `OCI_HOST`: `<your-oci-public-ip>`
   - `OCI_USER`: `ubuntu`
-  - `OCI_SSH_PRIVATE_KEY`: Contents of your `wavhop-ssh.key` file
-- **Windows & Android Auto-Releases ([release-apps.yml](file:///d:/Programming/wavhop/.github/workflows/release-apps.yml)):** Every push to `main` touching `windows_app/**` or `android_app/**` automatically increments the version (`v1.0.<run_number>`), runs xUnit and JUnit tests, builds `Wavhop-win-x64.exe` and `Wavhop-android.apk`, and publishes a GitHub Release. The Windows app includes an in-place auto-updater ([UpdateCheckerService.cs](file:///d:/Programming/wavhop/windows_app/Services/UpdateCheckerService.cs)) that checks GitHub Releases on startup and updates `Wavhop.exe` with one click.
+  - `OCI_SSH_PRIVATE_KEY`: Contents of your SSH private key file
+- **Windows & Android Auto-Releases ([release-apps.yml](.github/workflows/release-apps.yml)):** Every push to `main` touching `windows_app/**`, `android_app/**`, or `assets/**` automatically increments the version (`v1.0.<run_number>`), runs xUnit and JUnit tests, builds `Wavhop-Setup-win-x64.exe`, `Wavhop-win-x64.exe`, and signed `Wavhop-android.apk`, and publishes a GitHub Release. Both apps include built-in GitHub Releases update checkers ([UpdateCheckerService.cs](windows_app/Services/UpdateCheckerService.cs) and [AndroidUpdateChecker.kt](android_app/app/src/main/java/com/wavhop/app/data/AndroidUpdateChecker.kt)).
+- **Website Auto-Deploy ([deploy-pages.yml](.github/workflows/deploy-pages.yml)):** Every push to `main` touching `website/**` deploys the static landing page automatically to GitHub Pages.
