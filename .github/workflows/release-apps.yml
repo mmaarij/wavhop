@@ -96,19 +96,39 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Run Android Unit Tests & Assemble APK
+      - name: Run Android Unit Tests & Assemble Signed APK
         working-directory: android_app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          gradle testDebugUnitTest assembleDebug \
+          gradle testDebugUnitTest \
             -PversionCode=${{ github.run_number }} \
             -PversionName=${{ env.APP_VERSION }}
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Wavhop-android.apk
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "Signing release APK with persistent repository keystore..."
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/wavhop-release.jks"
+            export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/wavhop-release.jks"
+            gradle assembleRelease \
+              -PversionCode=${{ github.run_number }} \
+              -PversionName=${{ env.APP_VERSION }}
+            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/Wavhop-android.apk
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set! Falling back to ephemeral debug keystore (in-place updates will fail between releases until configured)."
+            gradle assembleDebug \
+              -PversionCode=${{ github.run_number }} \
+              -PversionName=${{ env.APP_VERSION }}
+            cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/Wavhop-android.apk
+          fi
 
       - name: Upload Android Artifact
         uses: actions/upload-artifact@v4
         with:
           name: wavhop-android
-          path: android_app/app/build/outputs/apk/debug/Wavhop-android.apk
+          path: android_app/app/build/outputs/apk/Wavhop-android.apk
           if-no-files-found: error
 
   publish-release:
