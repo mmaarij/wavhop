@@ -80,6 +80,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun unpairPc(deviceId: String) {
+        try {
+            val ctx = getApplication<Application>()
+            if (MediaBridgeService.isServiceRunning) {
+                val intent = Intent(ctx, MediaBridgeService::class.java).apply {
+                    action = MediaBridgeService.ACTION_UNPAIR_PC
+                    putExtra(MediaBridgeService.EXTRA_DEVICE_ID, deviceId)
+                }
+                ContextCompat.startForegroundService(ctx, intent)
+                return
+            }
+        } catch (_: Exception) {
+        }
         val ctx = getApplication<Application>()
         PairedPcRepository.deleteProfile(ctx, deviceId)
         notifyServiceToRefresh()

@@ -4,7 +4,7 @@
         Title="wavhop"
         Icon="pack://application:,,,/Assets/icon.ico"
         Width="520"
-        Height="615"
+        Height="685"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         ResizeMode="NoResize"
@@ -158,6 +158,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <!-- Panel Header Bar: WIDE-TRACKED LABEL + Live Indicator -->
@@ -207,41 +208,12 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
 
-                                    <Grid Grid.Row="0" Margin="0,0,0,10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="D E V I C E   I D E N T I T Y"
-                                                   FontSize="10"
-                                                   FontFamily="Consolas"
-                                                   Foreground="#666666"
-                                                   VerticalAlignment="Center" />
-
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                            <Border Background="#1A1A1A"
-                                                    BorderBrush="#262626"
-                                                    BorderThickness="1"
-                                                    CornerRadius="3"
-                                                    Padding="6,2"
-                                                    Margin="0,0,6,0">
-                                                <TextBlock Text="MQTTS"
-                                                           FontFamily="Consolas"
-                                                           FontSize="10"
-                                                           Foreground="#888888" />
-                                            </Border>
-                                            <Border Background="#1A1A1A"
-                                                    BorderBrush="#262626"
-                                                    BorderThickness="1"
-                                                    CornerRadius="3"
-                                                    Padding="6,2">
-                                                <TextBlock Text="AES-256-GCM"
-                                                           FontFamily="Consolas"
-                                                           FontSize="10"
-                                                           Foreground="#888888" />
-                                            </Border>
-                                        </StackPanel>
-                                    </Grid>
+                                    <TextBlock Grid.Row="0"
+                                               Text="D E V I C E   I D E N T I T Y"
+                                               FontSize="10"
+                                               FontFamily="Consolas"
+                                               Foreground="#666666"
+                                               Margin="0,0,0,10" />
 
                                     <Grid Grid.Row="1">
                                         <Grid.ColumnDefinitions>
@@ -388,8 +360,48 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Row 3: Pairing & Reset Action Bar -->
-                            <Border Grid.Row="3" Padding="16,14">
+                            <!-- Row 3: Paired Android Devices List & Count -->
+                            <Border Grid.Row="3"
+                                    BorderBrush="#1E1E1E"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="16,12">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="P A I R E D   D E V I C E S"
+                                                   FontSize="10"
+                                                   FontFamily="Consolas"
+                                                   Foreground="#666666"
+                                                   VerticalAlignment="Center" />
+                                        <Border x:Name="PairedCountBadgeBorder"
+                                                Grid.Column="1"
+                                                Background="#1A1A1A"
+                                                BorderBrush="#262626"
+                                                BorderThickness="1"
+                                                CornerRadius="3"
+                                                Padding="7,2">
+                                            <TextBlock x:Name="PairedCountBadgeText"
+                                                       Text="0 PAIRED"
+                                                       FontFamily="Consolas"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#737373" />
+                                        </Border>
+                                    </Grid>
+
+                                    <WrapPanel x:Name="PairedDevicesPanel" Orientation="Horizontal" />
+                                    <TextBlock x:Name="NoPairedDevicesText"
+                                               Text="No Android devices connected yet"
+                                               FontSize="12"
+                                               Foreground="#666666" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Row 4: Pairing & Reset Action Bar -->
+                            <Border Grid.Row="4" Padding="16,14">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

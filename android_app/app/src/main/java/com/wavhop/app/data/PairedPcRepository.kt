@@ -2,16 +2,20 @@ package com.wavhop.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.provider.Settings
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
+import java.util.UUID
 
 object PairedPcRepository {
     private const val PREFS_FILE_NAME = "wavhop_paired_pcs_encrypted_prefs"
     private const val KEY_PROFILES_JSON_ARRAY = "paired_profiles_v1"
+    private const val KEY_ANDROID_CLIENT_ID = "android_client_id_v1"
 
     private val _profilesFlow = MutableStateFlow<List<PairedPcProfile>>(emptyList())
     val profilesFlow: StateFlow<List<PairedPcProfile>> = _profilesFlow.asStateFlow()
@@ -54,6 +58,34 @@ object PairedPcRepository {
     fun getProfiles(context: Context): List<PairedPcProfile> {
         ensureInitialized(context)
         return _profilesFlow.value
+    }
+
+    @Synchronized
+    fun getOrCreateClientId(context: Context): String {
+        ensureInitialized(context)
+        val existing = prefs.getString(KEY_ANDROID_CLIENT_ID, null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = "and_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+        prefs.edit().putString(KEY_ANDROID_CLIENT_ID, generated).apply()
+        return generated
+    }
+
+    fun getFriendlyDeviceName(context: Context): String {
+        val customName = try {
+            Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        if (!customName.isNullOrBlank()) return customName
+
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        return when {
+            model.isBlank() -> "Android Device"
+            manufacturer.isNotBlank() && !model.startsWith(manufacturer, ignoreCase = true) ->
+                "${manufacturer.replaceFirstChar { it.uppercase() }} $model"
+            else -> model
+        }
     }
 
     @Synchronized

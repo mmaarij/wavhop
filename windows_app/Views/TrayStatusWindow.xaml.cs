@@ -52,8 +52,11 @@ public partial class TrayStatusWindow : Window
         _suppressStartupToggleEvent = false;
 
         UpdateConnectionStatusBadge(_mqttBridge.CurrentStatus);
+        UpdatePairedDevicesList(profile.PairedClients);
 
         _mqttBridge.ConnectionStatusChanged += OnConnectionStatusChanged;
+        _mqttBridge.ClientSeen += OnClientSeen;
+        _mqttBridge.ClientUnpaired += OnClientUnpaired;
         _gsmtcService.StateChanged += OnMediaStateChangedAsync;
 
         Loaded += async (_, _) =>
@@ -63,6 +66,100 @@ public partial class TrayStatusWindow : Window
             UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
             await CheckForUpdatesSilentlyAsync();
         };
+    }
+
+    private void OnClientSeen(string clientId, string clientName)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            var profile = _getProfile();
+            profile.PairedClients ??= new List<PairedAndroidClient>();
+
+            int existingIdx = profile.PairedClients.FindIndex(c =>
+                string.Equals(c.ClientId, clientId, StringComparison.OrdinalIgnoreCase));
+
+            var updatedEntry = new PairedAndroidClient
+            {
+                ClientId = clientId,
+                ClientName = clientName,
+                LastSeenUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            };
+
+            if (existingIdx >= 0)
+            {
+                profile.PairedClients[existingIdx] = updatedEntry;
+            }
+            else
+            {
+                profile.PairedClients.Add(updatedEntry);
+            }
+
+            _storageService.Save(profile);
+            _setProfile(profile);
+            UpdatePairedDevicesList(profile.PairedClients);
+        });
+    }
+
+    private void OnClientUnpaired(string clientId)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            var profile = _getProfile();
+            if (profile.PairedClients == null) return;
+
+            int removed = profile.PairedClients.RemoveAll(c =>
+                string.Equals(c.ClientId, clientId, StringComparison.OrdinalIgnoreCase));
+            if (removed > 0)
+            {
+                _storageService.Save(profile);
+                _setProfile(profile);
+                UpdatePairedDevicesList(profile.PairedClients);
+            }
+        });
+    }
+
+    private void UpdatePairedDevicesList(List<PairedAndroidClient>? clients)
+    {
+        var list = clients ?? new List<PairedAndroidClient>();
+        int count = list.Count;
+
+        PairedCountBadgeText.Text = count == 1 ? "1 PAIRED" : $"{count} PAIRED";
+        if (count > 0)
+        {
+            PairedCountBadgeBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
+            PairedCountBadgeBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
+            PairedCountBadgeText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
+        }
+        else
+        {
+            PairedCountBadgeBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(26, 26, 26));
+            PairedCountBadgeBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(38, 38, 38));
+            PairedCountBadgeText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(115, 115, 115));
+        }
+
+        PairedDevicesPanel.Children.Clear();
+        NoPairedDevicesText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        foreach (var client in list)
+        {
+            var pill = new System.Windows.Controls.Border
+            {
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(26, 26, 26)),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(42, 42, 42)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(8, 3, 8, 3),
+                Margin = new Thickness(0, 0, 6, 6),
+                Child = new System.Windows.Controls.TextBlock
+                {
+                    Text = client.ClientName,
+                    FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(229, 229, 229))
+                }
+            };
+            PairedDevicesPanel.Children.Add(pill);
+        }
     }
 
     private void OnConnectionStatusChanged(string status)
@@ -233,12 +330,27 @@ public partial class TrayStatusWindow : Window
 
     private async void OnResetUnpairClicked(object sender, RoutedEventArgs e)
     {
-        var current = _getProfile();
-        _storageService.ResetProfile(current.DeviceName, current.ProvisioningApiUrl, current.BrokerUrl);
-        var fresh = _storageService.LoadOrCreateDefault();
-        _setProfile(fresh);
+        try
+        {
+            ResetUnpairButton.IsEnabled = false;
+            ResetUnpairButton.Content = "UNPAIRING...";
 
-        await _mqttBridge.ReconnectWithNewProfileAsync();
+            // Notify all paired Android devices over E2EE MQTT before wiping local keys
+            await _mqttBridge.PublishUnpairAndDisconnectAsync();
+
+            var current = _getProfile();
+            _storageService.ResetProfile(current.DeviceName, current.ProvisioningApiUrl, current.BrokerUrl);
+            var fresh = _storageService.LoadOrCreateDefault();
+            _setProfile(fresh);
+            UpdatePairedDevicesList(fresh.PairedClients);
+
+            await _mqttBridge.ReconnectWithNewProfileAsync();
+        }
+        finally
+        {
+            ResetUnpairButton.IsEnabled = true;
+            ResetUnpairButton.Content = "RESET / UNPAIR";
+        }
     }
 
     private void OnStartupToggled(object sender, RoutedEventArgs e)

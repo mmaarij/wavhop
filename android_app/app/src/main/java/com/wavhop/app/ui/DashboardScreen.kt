@@ -589,11 +589,6 @@ private fun PairedPcTableRow(
             if (liveState != null) {
                 MonoTechTag(if (liveState.isMuted) "MUTED" else "VOL ${liveState.volumePercent}%")
             }
-            MonoTechTag("MQTTS")
-            MonoTechTag("AES-GCM")
-            if (isActiveSession) {
-                MonoTechTag("LOCKSCREEN", highlightYellow = true)
-            }
         }
 
         // Line 3: Now Playing Track & Album Artwork Sub-Card
@@ -717,12 +712,6 @@ private fun EmptyPairedTableState() {
             .fillMaxWidth()
             .padding(20.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MonoTechTag("ZERO-CONFIG")
-            Spacer(modifier = Modifier.width(6.dp))
-            MonoTechTag("AES-256-GCM", highlightYellow = true)
-        }
-        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "No Windows PCs paired yet",
             fontFamily = FontFamily.Monospace,

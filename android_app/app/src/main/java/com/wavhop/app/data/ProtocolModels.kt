@@ -181,6 +181,8 @@ data class ControlCommandPayloadV1(
     val action: String,
     val seekPositionMs: Long? = null,
     val volumePercent: Int? = null,
+    val clientId: String? = null,
+    val clientName: String? = null,
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     fun toJsonString(): String = JSONObject().apply {
@@ -192,6 +194,12 @@ data class ControlCommandPayloadV1(
         }
         if (volumePercent != null) {
             put("volume_percent", volumePercent.coerceIn(0, 100))
+        }
+        if (!clientId.isNullOrBlank()) {
+            put("client_id", clientId)
+        }
+        if (!clientName.isNullOrBlank()) {
+            put("client_name", clientName)
         }
     }.toString()
 }

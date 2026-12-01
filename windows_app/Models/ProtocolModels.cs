@@ -121,6 +121,21 @@ public sealed record EncryptedControlPayloadV1
     [JsonPropertyName("volume_percent")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? VolumePercent { get; init; }
+
+    [JsonPropertyName("client_id")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClientId { get; init; }
+
+    [JsonPropertyName("client_name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClientName { get; init; }
+}
+
+public sealed record PairedAndroidClient
+{
+    public string ClientId { get; init; } = string.Empty;
+    public string ClientName { get; init; } = "Android Device";
+    public long LastSeenUtcMs { get; init; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 }
 
 public sealed record DeviceRegistrationRequestDto
@@ -190,6 +205,9 @@ public sealed record StoredDeviceProfile
 
     // 256-bit (32-byte) AES-GCM key generated strictly on this PC
     public string? AesKeyBase64 { get; set; }
+
+    // Known paired Android devices that have connected using this PC's QR key
+    public List<PairedAndroidClient> PairedClients { get; set; } = new();
 
     [JsonIgnore]
     public bool IsPaired =>

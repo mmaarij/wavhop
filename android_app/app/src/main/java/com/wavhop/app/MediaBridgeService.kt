@@ -70,11 +70,12 @@ class MediaBridgeService : Service() {
         private const val MEDIA_NOTIFICATION_ID = 1002
 
         const val ACTION_REFRESH_PROFILES = "com.wavhop.app.ACTION_REFRESH_PROFILES"
+        const val ACTION_UNPAIR_PC = "com.wavhop.app.ACTION_UNPAIR_PC"
+        const val EXTRA_DEVICE_ID = "extra_device_id"
         private const val ACTION_PLAY = "com.wavhop.app.ACTION_PLAY"
         private const val ACTION_PAUSE = "com.wavhop.app.ACTION_PAUSE"
         private const val ACTION_NEXT = "com.wavhop.app.ACTION_NEXT"
         private const val ACTION_PREV = "com.wavhop.app.ACTION_PREV"
-        private const val EXTRA_DEVICE_ID = "extra_device_id"
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -124,6 +125,12 @@ class MediaBridgeService : Service() {
         when (intent?.action) {
             ACTION_REFRESH_PROFILES -> {
                 syncMqttConnections(PairedPcRepository.getProfiles(applicationContext))
+            }
+            ACTION_UNPAIR_PC -> {
+                val unpairDeviceId = intent.getStringExtra(EXTRA_DEVICE_ID)
+                if (!unpairDeviceId.isNullOrBlank()) {
+                    notifyPcOfClientUnpairAndDelete(unpairDeviceId)
+                }
             }
             ACTION_PLAY -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "play")) }
             ACTION_PAUSE -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "pause")) }
@@ -574,6 +581,16 @@ class MediaBridgeService : Service() {
         try {
             val decryptedJson = AesGcmCrypto.decrypt(encryptedBase64, profile.aesKeyBase64)
             val jsonObj = JSONObject(decryptedJson)
+
+            // If the Windows PC explicitly initiated Reset/Unpair, automatically remove it from this Android device
+            if (jsonObj.optString("status", "").equals("unpaired", ignoreCase = true)) {
+                Log.i(TAG, "Received authenticated unpair notice from PC '${profile.deviceName}'. Removing profile...")
+                serviceScope.launch(Dispatchers.Main) {
+                    PairedPcRepository.deleteProfile(applicationContext, profile.deviceId)
+                }
+                return
+            }
+
             val rawArtB64 = when {
                 !jsonObj.isNull("artwork_base64") -> jsonObj.optString("artwork_base64", "")
                 !jsonObj.isNull("artworkBase64") -> jsonObj.optString("artworkBase64", "")
@@ -621,6 +638,38 @@ class MediaBridgeService : Service() {
         }
     }
 
+    private fun notifyPcOfClientUnpairAndDelete(deviceId: String) {
+        val profile = PairedPcRepository.profilesFlow.value.find { it.deviceId == deviceId }
+        if (profile == null) {
+            PairedPcRepository.deleteProfile(applicationContext, deviceId)
+            return
+        }
+
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val client = mqttClients[profile.deviceId]
+                if (client != null && client.isConnected) {
+                    val cmd = ControlCommandPayloadV1(
+                        action = "client_unpaired",
+                        clientId = PairedPcRepository.getOrCreateClientId(applicationContext),
+                        clientName = PairedPcRepository.getFriendlyDeviceName(applicationContext)
+                    )
+                    val encryptedBase64 = AesGcmCrypto.encrypt(cmd.toJsonString(), profile.aesKeyBase64)
+                    val mqttMsg = MqttMessage(encryptedBase64.toByteArray(Charsets.UTF_8)).apply {
+                        qos = 1
+                        isRetained = false
+                    }
+                    client.publish(profile.controlTopic, mqttMsg).waitForCompletion(2_000L)
+                }
+            } catch (_: Exception) {
+            } finally {
+                serviceScope.launch(Dispatchers.Main) {
+                    PairedPcRepository.deleteProfile(applicationContext, deviceId)
+                }
+            }
+        }
+    }
+
     fun sendEncryptedControl(deviceId: String, command: ControlCommandPayloadV1) {
         val profile = PairedPcRepository.profilesFlow.value.find { it.deviceId == deviceId && it.isEnabled }
             ?: return
@@ -633,7 +682,12 @@ class MediaBridgeService : Service() {
                     return@launch
                 }
 
-                val plaintextJson = command.toJsonString()
+                val enrichedCommand = command.copy(
+                    clientId = command.clientId ?: PairedPcRepository.getOrCreateClientId(applicationContext),
+                    clientName = command.clientName ?: PairedPcRepository.getFriendlyDeviceName(applicationContext)
+                )
+
+                val plaintextJson = enrichedCommand.toJsonString()
                 val encryptedBase64 = AesGcmCrypto.encrypt(plaintextJson, profile.aesKeyBase64)
                 val mqttMsg = MqttMessage(encryptedBase64.toByteArray(Charsets.UTF_8)).apply {
                     qos = 1

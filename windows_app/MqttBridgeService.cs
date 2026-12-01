@@ -23,6 +23,8 @@ public sealed class MqttBridgeService : IAsyncDisposable
 
     public event Action<string>? ConnectionStatusChanged;
     public event Action? PairingConfirmed;
+    public event Action<string, string>? ClientSeen;
+    public event Action<string>? ClientUnpaired;
 
     public string CurrentStatus
     {
@@ -162,6 +164,52 @@ public sealed class MqttBridgeService : IAsyncDisposable
         await ConnectWithBackoffAsync(cancellationToken);
     }
 
+    public async Task PublishUnpairAndDisconnectAsync()
+    {
+        var profile = _profileProvider();
+        if (profile.IsPaired && !string.IsNullOrWhiteSpace(profile.AesKeyBase64))
+        {
+            try
+            {
+                if (!_mqttClient.IsConnected)
+                {
+                    var options = BuildMqttOptions(profile);
+                    using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await _mqttClient.ConnectAsync(options, timeoutCts.Token);
+                }
+
+                if (_mqttClient.IsConnected)
+                {
+                    var unpairPayload = CreateStoppedPayload(profile) with
+                    {
+                        Status = "unpaired",
+                        TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    };
+                    string json = JsonSerializer.Serialize(unpairPayload);
+                    string encryptedBase64 = AesGcmCryptoService.Encrypt(json, profile.AesKeyBase64);
+
+                    var message = new MqttApplicationMessageBuilder()
+                        .WithTopic(profile.StateTopic)
+                        .WithPayload(Encoding.UTF8.GetBytes(encryptedBase64))
+                        .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                        .WithRetainFlag(true)
+                        .Build();
+
+                    using var publishCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await _mqttClient.PublishAsync(message, publishCts.Token);
+                    await _mqttClient.DisconnectAsync(cancellationToken: publishCts.Token);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[MqttBridge] Warning publishing unpair notice: {ex.Message}");
+            }
+        }
+
+        _reconnectAttempt = 0;
+        CurrentStatus = "Unpaired";
+    }
+
     public async Task ReconnectWithNewProfileAsync()
     {
         try
@@ -283,6 +331,24 @@ public sealed class MqttBridgeService : IAsyncDisposable
             var control = JsonSerializer.Deserialize<EncryptedControlPayloadV1>(decryptedJson);
             if (control != null)
             {
+                if (string.Equals(control.Action, "client_unpaired", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.IsNullOrWhiteSpace(control.ClientId))
+                    {
+                        ClientUnpaired?.Invoke(control.ClientId.Trim());
+                    }
+                    return;
+                }
+
+                // Track the paired Android device's ID and friendly name
+                if (!string.IsNullOrWhiteSpace(control.ClientId))
+                {
+                    string friendlyName = string.IsNullOrWhiteSpace(control.ClientName)
+                        ? "Android Device"
+                        : control.ClientName.Trim();
+                    ClientSeen?.Invoke(control.ClientId.Trim(), friendlyName);
+                }
+
                 // Any valid AES-256-GCM decrypted message proves the Android phone holds this PC's QR key
                 PairingConfirmed?.Invoke();
 
