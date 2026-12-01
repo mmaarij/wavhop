@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 val availableUpdate by viewModel.availableUpdate.collectAsState()
                 val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
                 val updateStatusMessage by viewModel.updateStatusMessage.collectAsState()
+                val relayHealth by viewModel.relayHealth.collectAsState()
 
                 if (showQrScanner) {
                     QrScannerScreen(
@@ -92,12 +93,21 @@ class MainActivity : ComponentActivity() {
                         liveStates = liveStates,
                         activeDeviceId = activeDeviceId,
                         mqttConnected = mqttConnected,
+                        relayHealth = relayHealth,
                         currentVersionName = viewModel.currentVersionName,
                         availableUpdate = availableUpdate,
                         isCheckingUpdate = isCheckingUpdate,
                         updateStatusMessage = updateStatusMessage,
                         hasNotificationPermission = hasNotificationPermission,
                         isBatteryUnrestricted = isBatteryUnrestricted,
+                        onOpenRelayStatus = {
+                            try {
+                                startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://wavhop.statuspage.me/"))
+                                )
+                            } catch (_: Exception) {
+                            }
+                        },
                         onScanQrClicked = {
                             hasCameraPermission = ContextCompat.checkSelfPermission(
                                 this,
@@ -146,6 +156,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionStates()
+        viewModel.checkRelayHealth()
     }
 
     private fun refreshPermissionStates() {

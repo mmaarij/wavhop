@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -19,8 +22,10 @@ public partial class TrayStatusWindow : Window
     private readonly Action<StoredDeviceProfile> _setProfile;
     private readonly Action _onExplicitExit;
     private readonly UpdateCheckerService _updateChecker = new();
+    private static readonly HttpClient RelayHealthHttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
     private AvailableUpdate? _pendingUpdate;
     private bool _suppressStartupToggleEvent;
+    private bool _isCheckingRelayHealth;
     private string? _lastRenderedArtworkBase64;
 
     public bool AllowExit { get; set; }
@@ -64,8 +69,101 @@ public partial class TrayStatusWindow : Window
             var initial = await _gsmtcService.GetCurrentStateAsync();
             UpdateMediaCard(initial);
             UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
+            _ = CheckRelayHealthAsync();
             await CheckForUpdatesSilentlyAsync();
         };
+
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                _ = CheckRelayHealthAsync();
+            }
+        };
+    }
+
+    private string ResolveHealthEndpointUrl()
+    {
+        var apiUrl = _getProfile().ProvisioningApiUrl;
+        if (Uri.TryCreate(apiUrl, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return $"{uri.Scheme}://{uri.Authority}/health";
+        }
+        return "https://relay.wavhop.tech/health";
+    }
+
+    private async Task CheckRelayHealthAsync()
+    {
+        if (_isCheckingRelayHealth)
+            return;
+
+        _isCheckingRelayHealth = true;
+        try
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                RelayStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
+                RelayStatusText.Text = "CHECKING RELAY...";
+                RelayStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(163, 163, 163));
+            });
+
+            string healthUrl = ResolveHealthEndpointUrl();
+            var sw = Stopwatch.StartNew();
+            using var response = await RelayHealthHttpClient.GetAsync(healthUrl);
+            sw.Stop();
+
+            bool healthy = false;
+            if (response.IsSuccessStatusCode)
+            {
+                string body = await response.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("status", out var statusProp))
+                {
+                    healthy = string.Equals(statusProp.GetString(), "ok", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
+            long latencyMs = Math.Max(1, sw.ElapsedMilliseconds);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (healthy)
+                {
+                    RelayStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 197, 94));
+                    RelayStatusText.Text = $"RELAY ONLINE · {latencyMs}ms";
+                    RelayStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(212, 212, 212));
+                }
+                else
+                {
+                    RelayStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(248, 113, 113));
+                    RelayStatusText.Text = "RELAY OFFLINE";
+                    RelayStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(248, 113, 113));
+                }
+            });
+        }
+        catch
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                RelayStatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(248, 113, 113));
+                RelayStatusText.Text = "RELAY OFFLINE";
+                RelayStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(248, 113, 113));
+            });
+        }
+        finally
+        {
+            _isCheckingRelayHealth = false;
+        }
+    }
+
+    private void OnRelayStatusClicked(object sender, MouseButtonEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://wavhop.statuspage.me/") { UseShellExecute = true });
+        }
+        catch
+        {
+        }
     }
 
     private void OnClientSeen(string clientId, string clientName)

@@ -11,10 +11,22 @@ import com.wavhop.app.data.AndroidUpdateChecker
 import com.wavhop.app.data.DecryptedPcMediaState
 import com.wavhop.app.data.PairedPcProfile
 import com.wavhop.app.data.PairedPcRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+
+sealed class RelayHealthStatus {
+    data object Checking : RelayHealthStatus()
+    data class Online(val latencyMs: Long) : RelayHealthStatus()
+    data object Offline : RelayHealthStatus()
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -34,6 +46,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateStatusMessage = MutableStateFlow<String?>(null)
     val updateStatusMessage: StateFlow<String?> = _updateStatusMessage.asStateFlow()
 
+    private val _relayHealth = MutableStateFlow<RelayHealthStatus>(RelayHealthStatus.Checking)
+    val relayHealth: StateFlow<RelayHealthStatus> = _relayHealth.asStateFlow()
+
+    @Volatile
+    private var isCheckingRelayHealth = false
+
     init {
         PairedPcRepository.ensureInitialized(application)
         checkForUpdates(silent = true)
@@ -43,6 +61,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val liveStates: StateFlow<Map<String, DecryptedPcMediaState>> = PairedPcRepository.liveStatesFlow
     val activeDeviceId: StateFlow<String?> = PairedPcRepository.activeDeviceIdFlow
     val mqttConnected: StateFlow<Boolean> = PairedPcRepository.mqttConnectedFlow
+
+    fun checkRelayHealth() {
+        if (isCheckingRelayHealth) return
+        isCheckingRelayHealth = true
+        _relayHealth.value = RelayHealthStatus.Checking
+
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var conn: HttpURLConnection? = null
+                try {
+                    val healthUrl = resolveHealthUrl()
+                    val startNs = System.nanoTime()
+                    conn = (URL(healthUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 5_000
+                        readTimeout = 5_000
+                        useCaches = false
+                    }
+                    val code = conn.responseCode
+                    val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                    if (code in 200..299) {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val status = JSONObject(body).optString("status", "")
+                        if (status.equals("ok", ignoreCase = true)) {
+                            RelayHealthStatus.Online(latencyMs)
+                        } else {
+                            RelayHealthStatus.Offline
+                        }
+                    } else {
+                        RelayHealthStatus.Offline
+                    }
+                } catch (_: Exception) {
+                    RelayHealthStatus.Offline
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+            _relayHealth.value = result
+            isCheckingRelayHealth = false
+        }
+    }
+
+    private fun resolveHealthUrl(): String {
+        val broker = pairedProfiles.value.firstOrNull()?.brokerUrl
+        if (!broker.isNullOrBlank()) {
+            try {
+                val host = URI(broker.trim()).host
+                if (!host.isNullOrBlank()) {
+                    return "https://$host/health"
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return "https://relay.wavhop.tech/health"
+    }
 
     fun checkForUpdates(silent: Boolean = false) {
         if (_isCheckingUpdate.value) return

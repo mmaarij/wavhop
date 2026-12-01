@@ -134,10 +134,45 @@
 
                     <!-- Hero Heading & Subtitle -->
                     <StackPanel Grid.Row="0" Margin="0,0,0,18">
-                        <TextBlock Text="wavhop"
-                                   FontSize="24"
-                                   FontWeight="Bold"
-                                   Foreground="#FAFAFA" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="wavhop"
+                                       FontSize="24"
+                                       FontWeight="Bold"
+                                       Foreground="#FAFAFA"
+                                       VerticalAlignment="Center" />
+                            <Border x:Name="RelayStatusPill"
+                                    Grid.Column="1"
+                                    Background="#111111"
+                                    BorderBrush="#222222"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10,4"
+                                    VerticalAlignment="Center"
+                                    Cursor="Hand"
+                                    ToolTip="Open live relay status page (wavhop.statuspage.me)"
+                                    MouseLeftButtonUp="OnRelayStatusClicked">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse x:Name="RelayStatusDot"
+                                             Width="6"
+                                             Height="6"
+                                             Fill="#FACC15"
+                                             Margin="0,0,6,0"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RelayStatusText"
+                                               Text="CHECKING RELAY..."
+                                               FontFamily="Consolas"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="#A3A3A3"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                         <TextBlock Text="Session, playback state, master volume, and end-to-end encryption. Only your paired devices can decrypt it."
                                    FontSize="13"
                                    Foreground="#888888"

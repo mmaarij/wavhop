@@ -77,12 +77,14 @@ fun DashboardScreen(
     liveStates: Map<String, DecryptedPcMediaState>,
     activeDeviceId: String?,
     mqttConnected: Boolean,
+    relayHealth: RelayHealthStatus,
     currentVersionName: String,
     availableUpdate: AndroidAvailableUpdate?,
     isCheckingUpdate: Boolean,
     updateStatusMessage: String?,
     hasNotificationPermission: Boolean,
     isBatteryUnrestricted: Boolean,
+    onOpenRelayStatus: () -> Unit,
     onScanQrClicked: () -> Unit,
     onTogglePcEnabled: (String, Boolean) -> Unit,
     onUnpairPc: (String) -> Unit,
@@ -115,6 +117,11 @@ fun DashboardScreen(
                         letterSpacing = (-0.5).sp,
                         modifier = Modifier.weight(1f)
                     )
+                    RelayStatusPill(
+                        status = relayHealth,
+                        onClick = onOpenRelayStatus
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     MonoTechTag("v$currentVersionName")
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -701,6 +708,47 @@ private fun MonoTechTag(
             softWrap = false,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
         )
+    }
+}
+
+@Composable
+private fun RelayStatusPill(
+    status: RelayHealthStatus,
+    onClick: () -> Unit
+) {
+    val (dotColor, label, textColor) = when (status) {
+        is RelayHealthStatus.Checking -> Triple(WavhopYellowBright, "RELAY...", WavhopTagText)
+        is RelayHealthStatus.Online -> Triple(WavhopLiveGreen, "RELAY · ${status.latencyMs}ms", WavhopTextPrimary)
+        is RelayHealthStatus.Offline -> Triple(Color(0xFFF87171), "RELAY OFFLINE", Color(0xFFF87171))
+    }
+
+    Surface(
+        color = WavhopTagBg,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, WavhopTagBorder),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
