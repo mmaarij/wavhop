@@ -194,7 +194,14 @@ class MosquittoDynSecClient:
         connect_error: List[str] = []
 
         client_id = f"wavhop-api-admin-{uuid.uuid4().hex[:10]}"
-        client = mqtt.Client(client_id=client_id, clean_session=True)
+        if hasattr(mqtt, "CallbackAPIVersion"):
+            client = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION1,
+                client_id=client_id,
+                clean_session=True,
+            )
+        else:
+            client = mqtt.Client(client_id=client_id, clean_session=True)
         client.username_pw_set(
             self._settings.mosquitto_admin_user,
             self._settings.mosquitto_admin_password,

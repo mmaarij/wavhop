@@ -187,10 +187,10 @@ public sealed record StoredDeviceProfile
     public string DeviceName { get; set; } = Environment.MachineName;
     public string ProvisioningApiUrl { get; set; } =
         Environment.GetEnvironmentVariable("WAVHOP_PROVISIONING_URL")
-        ?? "https://wavhop.92-5-138-32.sslip.io/api/v1/devices/register";
+        ?? "https://relay.wavhop.tech/api/v1/devices/register";
     public string BrokerUrl { get; set; } =
         Environment.GetEnvironmentVariable("WAVHOP_BROKER_URL")
-        ?? "mqtts://wavhop.92-5-138-32.sslip.io:8883";
+        ?? "mqtts://relay.wavhop.tech:8883";
 
     public string? UserId { get; set; }
     public string? DeviceId { get; set; }
@@ -232,7 +232,7 @@ public sealed record StoredDeviceProfile
             int port = uri.Port > 0 ? uri.Port : 8883;
             return (uri.Host, port);
         }
-        return ("wavhop.92-5-138-32.sslip.io", 8883);
+        return ("relay.wavhop.tech", 8883);
     }
 
     public QrPairingPayloadV1 ToQrPayload()

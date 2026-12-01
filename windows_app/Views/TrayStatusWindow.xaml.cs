@@ -178,8 +178,9 @@ public partial class TrayStatusWindow : Window
         StatusBadgeText.Text = status == "Connected" ? "Live" : status;
         var brush = status switch
         {
-            "Connected" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 197, 94)), // #22C55E emerald live indicator
-            "Connecting..." or "Reconnecting..." => new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21)), // #FACC15 warm yellow
+            "Connected" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 197, 94)),
+            "Connecting..." or "Reconnecting..." => new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21)),
+            "Auth Failed (Reset)" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(248, 113, 113)),
             _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(115, 115, 115))
         };
         StatusBadgeText.Foreground = brush;
@@ -292,7 +293,7 @@ public partial class TrayStatusWindow : Window
             }
 
             bool wasPaired = profile.IsPaired;
-            profile = await _provisioningClient.ProvisionOrOfflineFallbackAsync(profile);
+            profile = await _provisioningClient.ProvisionAsync(profile);
             _storageService.Save(profile);
             _setProfile(profile);
 

@@ -3,7 +3,7 @@ set -euo pipefail
 
 DYNSEC_FILE="/mosquitto/data/dynamic-security.json"
 CERT_DIR="/mosquitto/certs"
-DOMAIN="${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}"
+DOMAIN="${WAVHOP_DOMAIN:-relay.wavhop.tech}"
 
 mkdir -p /mosquitto/data /mosquitto/log "${CERT_DIR}"
 
@@ -18,9 +18,18 @@ if [ ! -f "${DYNSEC_FILE}" ]; then
     chmod 600 "${DYNSEC_FILE}"
 fi
 
-# 2. Sync TLS certificates from Caddy volume (or generate fallback self-signed cert if Caddy is still issuing)
-CADDY_CERT_PATH=$(find /caddy_data/caddy/certificates -name "${DOMAIN}.crt" 2>/dev/null | head -n 1 || true)
-CADDY_KEY_PATH=$(find /caddy_data/caddy/certificates -name "${DOMAIN}.key" 2>/dev/null | head -n 1 || true)
+# 2. Sync TLS certificates from Caddy volume (wait up to 30s on domain change for Caddy ACME issuance)
+CADDY_CERT_PATH=""
+CADDY_KEY_PATH=""
+for i in $(seq 1 15); do
+    CADDY_CERT_PATH=$(find /caddy_data/caddy/certificates -name "${DOMAIN}.crt" 2>/dev/null | head -n 1 || true)
+    CADDY_KEY_PATH=$(find /caddy_data/caddy/certificates -name "${DOMAIN}.key" 2>/dev/null | head -n 1 || true)
+    if [ -n "${CADDY_CERT_PATH}" ] && [ -n "${CADDY_KEY_PATH}" ]; then
+        break
+    fi
+    echo "[Entrypoint] Waiting for Caddy Let's Encrypt certificate for ${DOMAIN} (${i}/15)..."
+    sleep 2
+done
 
 if [ -n "${CADDY_CERT_PATH}" ] && [ -n "${CADDY_KEY_PATH}" ]; then
     echo "[Entrypoint] Copying Let's Encrypt certificate for ${DOMAIN} from Caddy volume..."

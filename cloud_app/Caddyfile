@@ -1,8 +1,8 @@
 {
-    email admin@{$WAVHOP_DOMAIN:wavhop.92-5-138-32.sslip.io}
+    email admin@wavhop.tech
 }
 
-{$WAVHOP_DOMAIN:wavhop.92-5-138-32.sslip.io} {
+{$WAVHOP_DOMAIN:relay.wavhop.tech} {
     encode zstd gzip
 
     # Reverse proxy provisioning and health endpoints to FastAPI

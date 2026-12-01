@@ -1,6 +1,6 @@
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
-using System.Text.Json;
 using Wavhop.Models;
 
 namespace Wavhop.Services;
@@ -22,7 +22,7 @@ public sealed class ProvisioningClient
         };
     }
 
-    public async Task<StoredDeviceProfile> ProvisionOrOfflineFallbackAsync(
+    public async Task<StoredDeviceProfile> ProvisionAsync(
         StoredDeviceProfile currentProfile,
         CancellationToken cancellationToken = default)
     {
@@ -41,52 +41,38 @@ public sealed class ProvisioningClient
             ExistingUserId = currentProfile.UserId
         };
 
-        try
+        using HttpResponseMessage response = await _httpClient.PostAsJsonAsync(
+            currentProfile.ProvisioningApiUrl,
+            requestPayload,
+            cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
-            using var response = await _httpClient.PostAsJsonAsync(
-                currentProfile.ProvisioningApiUrl,
-                requestPayload,
-                cancellationToken);
-
-            response.EnsureSuccessStatusCode();
-
-            var dto = await response.Content.ReadFromJsonAsync<DeviceRegistrationResponseDto>(
-                cancellationToken: cancellationToken)
-                ?? throw new InvalidOperationException("Empty response from provisioning server.");
-
-            currentProfile.DeviceName = deviceName;
-            currentProfile.BrokerUrl = !string.IsNullOrWhiteSpace(dto.Broker) ? dto.Broker : currentProfile.BrokerUrl;
-            currentProfile.UserId = dto.UserId;
-            currentProfile.DeviceId = dto.DeviceId;
-            currentProfile.PcMqttUsername = dto.PcUsername;
-            currentProfile.PcMqttPassword = dto.PcPassword;
-            currentProfile.PhoneMqttUsername = dto.PhoneUsername;
-            currentProfile.PhoneMqttPassword = dto.PhonePassword;
-            currentProfile.AesKeyBase64 = AesGcmCryptoService.GenerateKeyBase64();
-
-            return currentProfile;
+            throw new InvalidOperationException(
+                "Registration rate limit reached on this network IP (HTTP 429). Please wait a few minutes and try again.");
         }
-        catch (Exception ex)
+
+        if (!response.IsSuccessStatusCode)
         {
-            Console.Error.WriteLine($"[ProvisioningClient] Cloud API unreachable ({ex.Message}). Generating local cryptographic identity for QR pairing...");
-
-            // Generate cryptographically random identity so QR pairing UI and offline/self-hosted testing
-            // work seamlessly even before cloud_app DNS is pointed at a live domain.
-            string userId = currentProfile.UserId ?? $"usr_{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
-            string deviceId = $"dev_{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
-            string randomPass = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24))
-                .Replace("+", "A").Replace("/", "B").Replace("=", "");
-
-            currentProfile.DeviceName = deviceName;
-            currentProfile.UserId = userId;
-            currentProfile.DeviceId = deviceId;
-            currentProfile.PcMqttUsername = $"mqtt_pc_{deviceId}";
-            currentProfile.PcMqttPassword = randomPass;
-            currentProfile.PhoneMqttUsername = $"mqtt_{deviceId}";
-            currentProfile.PhoneMqttPassword = randomPass;
-            currentProfile.AesKeyBase64 = AesGcmCryptoService.GenerateKeyBase64();
-
-            return currentProfile;
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException(
+                $"Relay server rejected device registration (HTTP {(int)response.StatusCode} {response.ReasonPhrase}): {body}");
         }
+
+        var dto = await response.Content.ReadFromJsonAsync<DeviceRegistrationResponseDto>(
+            cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("Empty response from provisioning server.");
+
+        currentProfile.DeviceName = deviceName;
+        currentProfile.BrokerUrl = !string.IsNullOrWhiteSpace(dto.Broker) ? dto.Broker : currentProfile.BrokerUrl;
+        currentProfile.UserId = dto.UserId;
+        currentProfile.DeviceId = dto.DeviceId;
+        currentProfile.PcMqttUsername = dto.PcUsername;
+        currentProfile.PcMqttPassword = dto.PcPassword;
+        currentProfile.PhoneMqttUsername = dto.PhoneUsername;
+        currentProfile.PhoneMqttPassword = dto.PhonePassword;
+        currentProfile.AesKeyBase64 = AesGcmCryptoService.GenerateKeyBase64();
+
+        return currentProfile;
     }
 }

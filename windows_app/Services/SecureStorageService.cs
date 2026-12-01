@@ -48,8 +48,8 @@ public sealed class SecureStorageService
             if (loaded.BrokerUrl.Contains("broker.example.com", StringComparison.OrdinalIgnoreCase) ||
                 loaded.ProvisioningApiUrl.Contains("broker.example.com", StringComparison.OrdinalIgnoreCase))
             {
-                loaded.ProvisioningApiUrl = "https://wavhop.92-5-138-32.sslip.io/api/v1/devices/register";
-                loaded.BrokerUrl = "mqtts://wavhop.92-5-138-32.sslip.io:8883";
+                loaded.ProvisioningApiUrl = "https://relay.wavhop.tech/api/v1/devices/register";
+                loaded.BrokerUrl = "mqtts://relay.wavhop.tech:8883";
                 loaded.UserId = null;
                 loaded.DeviceId = null;
                 Save(loaded);

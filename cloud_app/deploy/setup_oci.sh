@@ -76,7 +76,7 @@ set -euo pipefail
 CONTAINER_NAME="wavhop-mosquitto"
 if docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     docker exec -u root "${CONTAINER_NAME}" /bin/bash -c '
-        DOMAIN="${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}"
+        DOMAIN="${WAVHOP_DOMAIN:-relay.wavhop.tech}"
         CADDY_CERT=$(find /caddy_data/caddy/certificates -name "${DOMAIN}.crt" 2>/dev/null | head -n 1 || true)
         CADDY_KEY=$(find /caddy_data/caddy/certificates -name "${DOMAIN}.key" 2>/dev/null | head -n 1 || true)
         if [ -n "${CADDY_CERT}" ] && [ -n "${CADDY_KEY}" ]; then

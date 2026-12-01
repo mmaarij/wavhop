@@ -260,12 +260,24 @@ public sealed class MqttBridgeService : IAsyncDisposable
                 {
                     CurrentStatus = _reconnectAttempt == 0 ? "Connecting..." : "Reconnecting...";
                     var options = BuildMqttOptions(profile);
-                    await _mqttClient.ConnectAsync(options, cancellationToken);
+                    var result = await _mqttClient.ConnectAsync(options, cancellationToken);
+                    if (result.ResultCode == MqttClientConnectResultCode.NotAuthorized ||
+                        result.ResultCode == MqttClientConnectResultCode.BadUserNameOrPassword)
+                    {
+                        CurrentStatus = "Auth Failed (Reset)";
+                        return;
+                    }
                     _reconnectAttempt = 0;
                     CurrentStatus = "Connected";
                 }
                 catch (Exception ex)
                 {
+                    if (ex.Message.Contains("NotAuthorized", StringComparison.OrdinalIgnoreCase) ||
+                        ex.Message.Contains("BadUserNameOrPassword", StringComparison.OrdinalIgnoreCase))
+                    {
+                        CurrentStatus = "Auth Failed (Reset)";
+                        return;
+                    }
                     _reconnectAttempt++;
                     CurrentStatus = "Reconnecting...";
                     int delaySeconds = Math.Min(30, (int)Math.Pow(2, Math.Min(_reconnectAttempt, 5)));

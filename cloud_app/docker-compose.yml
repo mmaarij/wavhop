@@ -8,7 +8,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}
+      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-relay.wavhop.tech}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -25,7 +25,7 @@ services:
     ports:
       - "8883:8883"
     environment:
-      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}
+      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-relay.wavhop.tech}
       - MOSQUITTO_ADMIN_USER=${MOSQUITTO_ADMIN_USER:?MOSQUITTO_ADMIN_USER is required}
       - MOSQUITTO_ADMIN_PASSWORD=${MOSQUITTO_ADMIN_PASSWORD:?MOSQUITTO_ADMIN_PASSWORD is required}
     volumes:
@@ -45,13 +45,13 @@ services:
     container_name: wavhop-api
     restart: unless-stopped
     environment:
-      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}
-      - PUBLIC_BROKER_URL=${PUBLIC_BROKER_URL:-mqtts://${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}:8883}
+      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-relay.wavhop.tech}
+      - PUBLIC_BROKER_URL=${PUBLIC_BROKER_URL:-mqtts://${WAVHOP_DOMAIN:-relay.wavhop.tech}:8883}
       - MOSQUITTO_INTERNAL_HOST=mosquitto
       - MOSQUITTO_INTERNAL_PORT=1883
       - MOSQUITTO_ADMIN_USER=${MOSQUITTO_ADMIN_USER:?MOSQUITTO_ADMIN_USER is required}
       - MOSQUITTO_ADMIN_PASSWORD=${MOSQUITTO_ADMIN_PASSWORD:?MOSQUITTO_ADMIN_PASSWORD is required}
-      - REGISTRATION_RATE_LIMIT=${REGISTRATION_RATE_LIMIT:-10/hour}
+      - REGISTRATION_RATE_LIMIT=${REGISTRATION_RATE_LIMIT:-30/hour}
     networks:
       - wavhop_internal
     depends_on:

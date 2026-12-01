@@ -64,14 +64,28 @@ jobs:
             chmod -v +x cloud_app/mosquitto/entrypoint.sh cloud_app/deploy/setup_oci.sh
             ls -la cloud_app/mosquitto/entrypoint.sh cloud_app/deploy/setup_oci.sh
 
-            echo "==> [3/4] Rebuilding and restarting cloud_app containers..."
+            echo "==> [3/4] Updating .env domain settings and rebuilding cloud_app containers..."
             cd cloud_app
             if [ ! -f ".env" ]; then
               echo "ERROR: cloud_app/.env is missing on the VM!" >&2
               exit 1
             fi
+            sed -i 's/^WAVHOP_DOMAIN=.*/WAVHOP_DOMAIN=relay.wavhop.tech/' .env
+            sed -i 's/^PUBLIC_BROKER_URL=.*/PUBLIC_BROKER_URL=mqtts:\/\/relay.wavhop.tech:8883/' .env
+            sed -i 's/^REGISTRATION_RATE_LIMIT=10\/hour$/REGISTRATION_RATE_LIMIT=30\/hour/' .env
             sudo docker compose up -d --build --remove-orphans
             sudo docker image prune -f
 
-            echo "==> [4/4] Verifying container status..."
+            echo "==> [4/4] Verifying container status, HTTPS health, and Mosquitto TLS cert..."
+            sudo docker compose ps
+            for i in $(seq 1 15); do
+              if curl -fsS https://relay.wavhop.tech/health; then
+                echo ""
+                break
+              fi
+              echo "Waiting for Caddy TLS + API health (${i}/15)..."
+              sleep 2
+            done
+            # Ensure Mosquitto is serving Caddy's fresh Let's Encrypt cert for relay.wavhop.tech
+            sudo docker compose restart mosquitto
             sudo docker compose ps
