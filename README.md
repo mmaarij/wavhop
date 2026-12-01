@@ -1,4 +1,12 @@
-# Wavhop
+<p align="center">
+  <img src="assets/logo.svg" alt="Wavhop" width="180" />
+</p>
+
+<p align="center">
+  End-to-end encrypted (<code>AES-256-GCM</code>) cross-device media bridge replicating <strong>Spotify Connect</strong> for any media playing on Windows PCs, surfaced as a native Android lock-screen &amp; quick-settings media notification.
+</p>
+
+---
 
 **Wavhop** is an open-source, end-to-end encrypted (`AES-256-GCM`) cross-device media bridge that replicates **Spotify Connect** for *any* media playing on one or more Windows PCs (YouTube Music in a browser, Spotify, VLC, local video/audio players) and surfaces it as a **native Android system media notification** (lock screen, quick settings media card, seek scrubber, and physical hardware volume buttons) without needing to open the Android app during daily use.
 

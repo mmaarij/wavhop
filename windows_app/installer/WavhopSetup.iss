@@ -42,6 +42,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex=Global\WavhopSingleInstance
 CloseApplications=force
 RestartApplications=no
+SetupIconFile=..\..\assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 

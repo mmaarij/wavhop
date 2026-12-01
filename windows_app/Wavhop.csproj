@@ -16,9 +16,14 @@
     <Product>Wavhop</Product>
     <Title>Wavhop</Title>
     <Version>1.0.0</Version>
+    <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
     <StartupObject>Wavhop.Program</StartupObject>
     <DefaultItemExcludes>$(DefaultItemExcludes);Wavhop.Tests\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\assets\icon.ico" Link="Assets\icon.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />

@@ -79,8 +79,9 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraxVersion")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
-    // Kotlinx Coroutines & Guava
+    // Kotlinx Coroutines, WorkManager (Background Watchdog) & Guava
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.guava:guava:33.2.1-android")
 
     // Eclipse Paho MQTT v3 Java Client (TLS 8883 compatible)

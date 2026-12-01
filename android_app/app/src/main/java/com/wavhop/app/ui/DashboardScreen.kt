@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wavhop.app.data.AndroidAvailableUpdate
 import com.wavhop.app.data.DecryptedPcMediaState
 import com.wavhop.app.data.PairedPcProfile
 import com.wavhop.app.ui.theme.WavhopAmberMutedBg
@@ -74,10 +75,20 @@ fun DashboardScreen(
     liveStates: Map<String, DecryptedPcMediaState>,
     activeDeviceId: String?,
     mqttConnected: Boolean,
+    currentVersionName: String,
+    availableUpdate: AndroidAvailableUpdate?,
+    isCheckingUpdate: Boolean,
+    updateStatusMessage: String?,
+    hasNotificationPermission: Boolean,
+    isBatteryUnrestricted: Boolean,
     onScanQrClicked: () -> Unit,
     onTogglePcEnabled: (String, Boolean) -> Unit,
     onUnpairPc: (String) -> Unit,
-    onRequestBatteryExemption: () -> Unit
+    onRequestNotificationPermission: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
+    onOpenAutoStartSettings: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (AndroidAvailableUpdate) -> Unit
 ) {
     Scaffold(
         containerColor = WavhopCarbonBg
@@ -91,13 +102,20 @@ fun DashboardScreen(
         ) {
             // Hero Section matching reference screenshot typography & layout
             item {
-                Text(
-                    text = "See what your PCs are playing",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = WavhopTextPrimary,
-                    letterSpacing = (-0.5).sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Wavhop",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = WavhopTextPrimary,
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MonoTechTag("v$currentVersionName")
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Device, playback verdict, source app, and master volume. End-to-end encrypted with AES-256-GCM so only your phone can see it.",
@@ -105,10 +123,61 @@ fun DashboardScreen(
                     lineHeight = 20.sp,
                     color = WavhopTextSecondary
                 )
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(18.dp))
             }
 
-            // Main Bordered Table Container (matches RECENT QUERIES panel from reference)
+            // Warm-Yellow Update Banner whenever a newer GitHub Release APK is detected
+            if (availableUpdate != null) {
+                item {
+                    Surface(
+                        color = WavhopYellowBadgeBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, WavhopYellowBadgeBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onDownloadUpdate(availableUpdate) }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "UPDATE AVAILABLE • ${availableUpdate.tagName.uppercase()}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = WavhopYellowBright,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Tap to download ${availableUpdate.assetName} from GitHub Releases.",
+                                    fontSize = 12.sp,
+                                    color = WavhopTextPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Surface(
+                                color = WavhopYellowPrimary,
+                                shape = RoundedCornerShape(4.dp)
+                            ) {
+                                Text(
+                                    text = "DOWNLOAD",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = WavhopCarbonBg,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+
+            // Main Bordered Table Container: PAIRED DEVICES
             item {
                 Surface(
                     color = WavhopPanelSurface,
@@ -117,7 +186,6 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Table Header Bar: Wide-tracked uppercase title + Live indicator
                         TableHeaderBar(
                             hasEnabledProfiles = profiles.any { it.isEnabled },
                             connected = mqttConnected
@@ -144,57 +212,177 @@ fun DashboardScreen(
                 }
             }
 
-            // Bottom Action Bar
+            // Primary Pair Action Button
             item {
-                Spacer(modifier = Modifier.height(18.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = onScanQrClicked,
+                    shape = RoundedCornerShape(5.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WavhopYellowPrimary,
+                        contentColor = WavhopCarbonBg
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCodeScanner,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "PAIR PC (SCAN QR)",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        letterSpacing = 0.6.sp
+                    )
+                }
+            }
+
+            // Second Bordered Table Container: BACKGROUND PERSISTENCE & AUTO-START
+            item {
+                Spacer(modifier = Modifier.height(20.dp))
+                Surface(
+                    color = WavhopPanelSurface,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, WavhopBorderHairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
-                        onClick = onScanQrClicked,
-                        shape = RoundedCornerShape(5.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = WavhopYellowPrimary,
-                            contentColor = WavhopCarbonBg
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "PAIR PC (SCAN QR)",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            letterSpacing = 0.5.sp
-                        )
-                    }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = "BACKGROUND PERSISTENCE",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 2.0.sp,
+                                color = WavhopTextSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = if (isBatteryUnrestricted && hasNotificationPermission) "READY" else "ACTION NEEDED",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isBatteryUnrestricted && hasNotificationPermission) WavhopLiveGreen else WavhopYellowBright
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
 
-                    OutlinedButton(
-                        onClick = onRequestBatteryExemption,
-                        shape = RoundedCornerShape(5.dp),
-                        border = BorderStroke(1.dp, WavhopBorderHairline),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = WavhopPanelSurface,
-                            contentColor = WavhopTextSecondary
-                        ),
-                        modifier = Modifier.height(42.dp)
-                    ) {
-                        Text(
-                            text = "BATTERY",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.5.sp
+                        PersistenceRow(
+                            title = "Unrestricted Battery",
+                            subtitle = "Keeps relay alive when screen is off",
+                            tag = "DOZE",
+                            badgeText = if (isBatteryUnrestricted) "ENABLED" else "ENABLE",
+                            isReady = isBatteryUnrestricted,
+                            onClick = onRequestBatteryExemption
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                        PersistenceRow(
+                            title = "Media Notifications",
+                            subtitle = "Required for lock screen & quick controls",
+                            tag = "POST",
+                            badgeText = if (hasNotificationPermission) "GRANTED" else "GRANT",
+                            isReady = hasNotificationPermission,
+                            onClick = onRequestNotificationPermission
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                        PersistenceRow(
+                            title = "Auto-Start After Reboot",
+                            subtitle = "BootReceiver + 15m Watchdog active. Tap for OEM settings",
+                            tag = "BOOT",
+                            badgeText = "CONFIGURE",
+                            isReady = true,
+                            onClick = onOpenAutoStartSettings
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                        PersistenceRow(
+                            title = "App Version v$currentVersionName",
+                            subtitle = updateStatusMessage ?: "Checks GitHub Releases for newer APK builds",
+                            tag = "APK",
+                            badgeText = when {
+                                isCheckingUpdate -> "CHECKING..."
+                                availableUpdate != null -> "UPDATE ${availableUpdate.tagName.uppercase()}"
+                                else -> "CHECK"
+                            },
+                            isReady = (availableUpdate == null),
+                            onClick = {
+                                if (availableUpdate != null) {
+                                    onDownloadUpdate(availableUpdate)
+                                } else {
+                                    onCheckForUpdates()
+                                }
+                            }
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PersistenceRow(
+    title: String,
+    subtitle: String,
+    tag: String,
+    badgeText: String,
+    isReady: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = WavhopTextPrimary
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                MonoTechTag(tag)
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = WavhopTextSecondary
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Surface(
+            color = if (isReady) WavhopTagBg else WavhopYellowBadgeBg,
+            shape = RoundedCornerShape(3.dp),
+            border = BorderStroke(1.dp, if (isReady) WavhopTagBorder else WavhopYellowBadgeBorder)
+        ) {
+            Text(
+                text = badgeText,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isReady) WavhopLiveGreen else WavhopYellowBright,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
         }
     }
 }
@@ -268,7 +456,6 @@ private fun PairedPcTableRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Primary Table Line: Icon + Monospace Hostname + Protocol/Vol Tags + Verdict Badge + Actions
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -325,7 +512,6 @@ private fun PairedPcTableRow(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Verdict Badge (mirrors ALLOWED / BLOCKED rectangular monospace badge in reference screenshot)
             Surface(
                 color = badgeBg,
                 shape = RoundedCornerShape(3.dp),
@@ -369,7 +555,6 @@ private fun PairedPcTableRow(
             }
         }
 
-        // Expanded Now Playing Track & Album Artwork Sub-Row
         if (profile.isEnabled && liveState != null && !liveState.isStopped && liveState.title.isNotBlank()) {
             Spacer(modifier = Modifier.height(12.dp))
             Surface(

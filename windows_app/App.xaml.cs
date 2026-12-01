@@ -81,6 +81,35 @@ public partial class App : System.Windows.Application
 
     private static Icon CreateTrayIcon()
     {
+        try
+        {
+            var streamInfo = System.Windows.Application.GetResourceStream(
+                new Uri("pack://application:,,,/Assets/icon.ico", UriKind.Absolute));
+            if (streamInfo?.Stream != null)
+            {
+                using var stream = streamInfo.Stream;
+                return new Icon(stream);
+            }
+        }
+        catch
+        {
+            // Fall back to extracted executable icon or generated fallback
+        }
+
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var extracted = Icon.ExtractAssociatedIcon(exePath);
+                if (extracted != null)
+                    return extracted;
+            }
+        }
+        catch
+        {
+        }
+
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
@@ -89,14 +118,6 @@ public partial class App : System.Windows.Application
             using var accentPen = new Pen(Color.FromArgb(234, 179, 8), 2.5f);
             g.FillEllipse(bgBrush, 2, 2, 28, 28);
             g.DrawEllipse(accentPen, 3, 3, 26, 26);
-            using var playBrush = new SolidBrush(Color.FromArgb(250, 204, 21));
-            var triangle = new[]
-            {
-                new System.Drawing.Point(13, 10),
-                new System.Drawing.Point(13, 22),
-                new System.Drawing.Point(23, 16)
-            };
-            g.FillPolygon(playBrush, triangle);
         }
         return Icon.FromHandle(bmp.GetHicon());
     }

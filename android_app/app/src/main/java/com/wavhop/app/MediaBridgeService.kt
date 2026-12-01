@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
@@ -23,6 +24,7 @@ import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.media.VolumeProviderCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import com.wavhop.app.crypto.AesGcmCrypto
@@ -30,6 +32,7 @@ import com.wavhop.app.data.ControlCommandPayloadV1
 import com.wavhop.app.data.DecryptedPcMediaState
 import com.wavhop.app.data.PairedPcProfile
 import com.wavhop.app.data.PairedPcRepository
+import com.wavhop.app.service.KeepAliveWorker
 import com.wavhop.app.service.MultiPcSessionArbitrator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +59,10 @@ import kotlin.math.pow
 class MediaBridgeService : Service() {
 
     companion object {
+        @Volatile
+        var isServiceRunning: Boolean = false
+            private set
+
         private const val TAG = "MediaBridgeService"
         private const val FGS_CHANNEL_ID = "wavhop_background_bridge_channel"
         private const val MEDIA_CHANNEL_ID = "wavhop_media_controls_channel"
@@ -84,10 +91,22 @@ class MediaBridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning = true
         PairedPcRepository.ensureInitialized(applicationContext)
+        KeepAliveWorker.schedule(applicationContext)
         acquireWakeLock()
         createNotificationChannels()
-        startForeground(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(
+            this,
+            FGS_NOTIFICATION_ID,
+            buildForegroundStandbyNotification(),
+            fgsType
+        )
         registerNetworkCallback()
         startStaleSessionSweepLoop()
 
@@ -145,10 +164,14 @@ class MediaBridgeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun acquireWakeLock() {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Wavhop::MqttBridgeWakeLock").apply {
-            setReferenceCounted(false)
-            acquire()
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Wavhop::MqttBridgeWakeLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not acquire wake lock", e)
         }
     }
 
@@ -674,6 +697,7 @@ class MediaBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        isServiceRunning = false
         unregisterNetworkCallback()
         staleCheckJob?.cancel()
         mqttJobs.values.forEach { it.cancel() }

@@ -6,6 +6,7 @@ on:
       - main
       - master
     paths:
+      - "assets/**"
       - "windows_app/**"
       - "android_app/**"
       - ".github/workflows/release-apps.yml"
