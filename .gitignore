@@ -38,6 +38,8 @@ cloud_app/mosquitto/certs/
 windows_app/bin/
 windows_app/obj/
 windows_app/publish/
+windows_app/release-out/
+windows_app/installer-out/
 windows_app/Wavhop.Tests/bin/
 windows_app/Wavhop.Tests/obj/
 [Bb]in/

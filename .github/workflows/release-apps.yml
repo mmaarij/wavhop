@@ -20,7 +20,7 @@ env:
 
 jobs:
   build-windows:
-    name: Build & Test Windows App (win-x64)
+    name: Build & Package Windows Installer (win-x64)
     runs-on: windows-latest
 
     steps:
@@ -47,11 +47,30 @@ jobs:
             -o windows_app/release-out
           Copy-Item "windows_app/release-out/Wavhop.exe" "windows_app/release-out/Wavhop-win-x64.exe"
 
-      - name: Upload Windows Artifact
+      - name: Build Inno Setup Installer (Wavhop-Setup-win-x64.exe)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) {
+              $isccPath = $defaultPath
+            } else {
+              choco install innosetup -y --no-progress
+              $isccPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            }
+          } else {
+            $isccPath = $iscc.Source
+          }
+          & $isccPath "/DMyAppVersion=${{ env.APP_VERSION }}" "/DPublishDir=..\release-out" "windows_app\installer\WavhopSetup.iss"
+
+      - name: Upload Windows Installer & Portable Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wavhop-windows
-          path: windows_app/release-out/Wavhop-win-x64.exe
+          path: |
+            windows_app/installer-out/Wavhop-Setup-win-x64.exe
+            windows_app/release-out/Wavhop-win-x64.exe
 
   build-android:
     name: Build & Test Android App (APK)
@@ -92,7 +111,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download Windows Artifact
+      - name: Download Windows Artifacts
         uses: actions/download-artifact@v4
         with:
           name: wavhop-windows
@@ -112,5 +131,6 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: |
+            release-assets/Wavhop-Setup-win-x64.exe
             release-assets/Wavhop-win-x64.exe
             release-assets/Wavhop-android.apk

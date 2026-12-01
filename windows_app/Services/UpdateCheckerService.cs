@@ -11,12 +11,14 @@ public sealed record AvailableUpdate(
     Version Version,
     string DownloadUrl,
     string AssetName,
+    bool IsInstaller,
     string ReleaseNotes);
 
 /// <summary>
-/// Checks GitHub Releases (`mmaarij/wavhop`) for newer `Wavhop-win-x64.exe` builds,
-/// downloads the new single-file executable, and performs a clean in-place self-update
-/// and relaunch on Windows.
+/// Checks GitHub Releases (`mmaarij/wavhop`) for newer builds, downloads either the
+/// Inno Setup installer (`Wavhop-Setup-win-x64.exe`) for silent upgrade (keeping Windows
+/// Apps & Features version in sync) or the portable binary (`Wavhop-win-x64.exe`), and
+/// applies the update cleanly.
 /// </summary>
 public sealed class UpdateCheckerService
 {
@@ -31,7 +33,7 @@ public sealed class UpdateCheckerService
 
         _httpClient = httpClient ?? new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(30)
+            Timeout = TimeSpan.FromSeconds(45)
         };
         if (!_httpClient.DefaultRequestHeaders.UserAgent.Any())
         {
@@ -49,6 +51,19 @@ public sealed class UpdateCheckerService
 
     public static string GetCurrentVersionDisplay() => $"v{GetCurrentVersion()}";
 
+    public static bool IsRunningFromInstalledLocation()
+    {
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+            return false;
+
+        string? dir = Path.GetDirectoryName(exePath);
+        if (string.IsNullOrWhiteSpace(dir))
+            return false;
+
+        return File.Exists(Path.Combine(dir, "unins000.exe"));
+    }
+
     public async Task<AvailableUpdate?> CheckForUpdateAsync(CancellationToken cancellationToken = default)
     {
         string apiUrl = $"https://api.github.com/repos/{_githubRepo}/releases/latest";
@@ -60,15 +75,19 @@ public sealed class UpdateCheckerService
             return null;
 
         string json = await response.Content.ReadAsStringAsync(cancellationToken);
-        return ParseLatestReleaseJson(json, GetCurrentVersion());
+        return ParseLatestReleaseJson(json, GetCurrentVersion(), preferInstaller: IsRunningFromInstalledLocation());
     }
 
     /// <summary>
     /// Parses a GitHub Releases API JSON payload and returns an AvailableUpdate if the
-    /// release version is strictly newer than <paramref name="currentVersion"/> and contains
-    /// a Windows `.exe` asset.
+    /// release version is strictly newer than <paramref name="currentVersion"/>.
+    /// Prefers `Wavhop-Setup-win-x64.exe` when <paramref name="preferInstaller"/> is true,
+    /// otherwise prefers portable `Wavhop-win-x64.exe`.
     /// </summary>
-    public static AvailableUpdate? ParseLatestReleaseJson(string releaseJson, Version currentVersion)
+    public static AvailableUpdate? ParseLatestReleaseJson(
+        string releaseJson,
+        Version currentVersion,
+        bool preferInstaller = true)
     {
         if (string.IsNullOrWhiteSpace(releaseJson))
             return null;
@@ -94,28 +113,53 @@ public sealed class UpdateCheckerService
         if (!root.TryGetProperty("assets", out var assetsProp) || assetsProp.ValueKind != JsonValueKind.Array)
             return null;
 
-        string? downloadUrl = null;
-        string? assetName = null;
+        (string Name, string Url)? installerAsset = null;
+        (string Name, string Url)? portableAsset = null;
 
         foreach (var asset in assetsProp.EnumerateArray())
         {
             string name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? string.Empty) : string.Empty;
             string url = asset.TryGetProperty("browser_download_url", out var u) ? (u.GetString() ?? string.Empty) : string.Empty;
 
-            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(url))
+            if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(url))
+                continue;
+
+            if (name.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("installer", StringComparison.OrdinalIgnoreCase))
             {
-                assetName = name;
-                downloadUrl = url;
-                if (name.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
-                    break;
+                installerAsset = (name, url);
+            }
+            else
+            {
+                portableAsset = (name, url);
             }
         }
 
-        if (string.IsNullOrWhiteSpace(downloadUrl) || string.IsNullOrWhiteSpace(assetName))
+        (string Name, string Url)? chosen;
+        bool isInstaller;
+
+        if (preferInstaller && installerAsset.HasValue)
+        {
+            chosen = installerAsset;
+            isInstaller = true;
+        }
+        else if (portableAsset.HasValue)
+        {
+            chosen = portableAsset;
+            isInstaller = false;
+        }
+        else if (installerAsset.HasValue)
+        {
+            chosen = installerAsset;
+            isInstaller = true;
+        }
+        else
+        {
             return null;
+        }
 
         string body = root.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? string.Empty) : string.Empty;
-        return new AvailableUpdate(tagName, latestVersion, downloadUrl, assetName, body);
+        return new AvailableUpdate(tagName, latestVersion, chosen.Value.Url, chosen.Value.Name, isInstaller, body);
     }
 
     public static bool TryParseReleaseVersion(string tagName, out Version version)
@@ -138,29 +182,13 @@ public sealed class UpdateCheckerService
         return true;
     }
 
-    /// <summary>
-    /// Downloads the updated Wavhop executable into %TEMP%, verifies its PE header,
-    /// launches a background swapper script that replaces the running executable after
-    /// this process exits, and triggers <paramref name="shutdownApp"/>.
-    /// </summary>
     public async Task DownloadAndApplyUpdateAsync(
         AvailableUpdate update,
         Action shutdownApp,
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        string currentExePath = Environment.ProcessPath
-            ?? Process.GetCurrentProcess().MainModule?.FileName
-            ?? throw new InvalidOperationException("Cannot determine running executable path.");
-
-        if (!currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
-            Path.GetFileName(currentExePath).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("In-place auto-update is only supported when running the packaged Wavhop.exe binary.");
-        }
-
-        string tempExePath = Path.Combine(Path.GetTempPath(), $"Wavhop-update-{update.Version}.exe");
-        string swapScriptPath = Path.Combine(Path.GetTempPath(), $"wavhop-apply-update-{Guid.NewGuid():N}.cmd");
+        string tempFilePath = Path.Combine(Path.GetTempPath(), $"Wavhop-update-{update.Version}-{update.AssetName}");
 
         using (var response = await _httpClient.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
         {
@@ -168,7 +196,7 @@ public sealed class UpdateCheckerService
             long? totalBytes = response.Content.Headers.ContentLength;
 
             await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var fileStream = new FileStream(tempExePath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
+            await using var fileStream = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
 
             byte[] buffer = new byte[81920];
             long totalRead = 0;
@@ -187,15 +215,42 @@ public sealed class UpdateCheckerService
 
         // Verify downloaded file starts with Windows PE 'MZ' magic bytes
         byte[] header = new byte[2];
-        await using (var verifyStream = File.OpenRead(tempExePath))
+        await using (var verifyStream = File.OpenRead(tempFilePath))
         {
             if (await verifyStream.ReadAsync(header, cancellationToken) < 2 || header[0] != 0x4D || header[1] != 0x5A)
             {
-                File.Delete(tempExePath);
+                File.Delete(tempFilePath);
                 throw new InvalidDataException("Downloaded update file is not a valid Windows executable.");
             }
         }
 
+        if (update.IsInstaller)
+        {
+            // Run the Inno Setup installer silently; it cleanly updates %LOCALAPPDATA%\Programs\Wavhop,
+            // updates Add/Remove Programs version metadata, keeps DPAPI credentials, and relaunches Wavhop.
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = tempFilePath,
+                Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-",
+                UseShellExecute = true
+            });
+
+            shutdownApp();
+            return;
+        }
+
+        // Portable fallback: wait for current PID exit, swap Wavhop.exe in place, and relaunch
+        string currentExePath = Environment.ProcessPath
+            ?? Process.GetCurrentProcess().MainModule?.FileName
+            ?? throw new InvalidOperationException("Cannot determine running executable path.");
+
+        if (!currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileName(currentExePath).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("In-place auto-update is only supported when running the packaged Wavhop.exe binary.");
+        }
+
+        string swapScriptPath = Path.Combine(Path.GetTempPath(), $"wavhop-apply-update-{Guid.NewGuid():N}.cmd");
         int currentPid = Environment.ProcessId;
         string scriptContent = $"""
 @echo off
@@ -206,7 +261,7 @@ if not errorlevel 1 (
     timeout /t 1 /nobreak >NUL
     goto waitloop
 )
-move /Y "{tempExePath}" "{currentExePath}" >NUL
+move /Y "{tempFilePath}" "{currentExePath}" >NUL
 start "" "{currentExePath}"
 del "%~f0"
 """;
