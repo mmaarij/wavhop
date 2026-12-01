@@ -74,6 +74,7 @@ jobs:
             sed -i 's/^PUBLIC_BROKER_URL=.*/PUBLIC_BROKER_URL=mqtts:\/\/relay.wavhop.tech:8883/' .env
             sed -i 's/^REGISTRATION_RATE_LIMIT=10\/hour$/REGISTRATION_RATE_LIMIT=30\/hour/' .env
             sudo docker compose up -d --build --remove-orphans
+            sudo docker exec wavhop-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
             sudo docker image prune -f
 
             echo "==> [4/4] Verifying container status, HTTPS health, and Mosquitto TLS cert..."
