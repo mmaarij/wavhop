@@ -20,7 +20,7 @@
 
 ---
 
-**wavhop** is an open-source, end-to-end encrypted (`AES-256-GCM`) cross-device media bridge that replicates **Spotify Connect** for *any* media playing on one or more Windows PCs (YouTube Music in a browser, Spotify, VLC, local video/audio players) and surfaces it as a **native Android system media notification** (lock screen, quick settings media card, seek scrubber, and physical hardware volume buttons) without needing to open the Android app during daily use.
+**wavhop** is a free, end-to-end encrypted (`AES-256-GCM`) cross-device media bridge that replicates **Spotify Connect** for *any* media playing on one or more Windows PCs (YouTube Music in a browser, Spotify, VLC, local video/audio players) and surfaces it as a **native Android system media notification** (lock screen, quick settings media card, seek scrubber, and physical hardware volume buttons) without needing to open the Android app during daily use.
 
 > **Live Relay Status:** Check real-time uptime and latency for the hosted MQTT relay at **[https://wavhop.statuspage.me/](https://wavhop.statuspage.me/)**.
 
@@ -67,6 +67,7 @@ wavhop/
 │       ├── deploy-cloud.yml            # GitHub Actions CI/CD: runs pytest & auto-deploys cloud_app to OCI VM
 │       ├── deploy-pages.yml            # GitHub Actions Pages: deploys website/ to wavhop.tech
 │       └── release-apps.yml            # GitHub Actions Release: builds & publishes Windows installer/portable & Android APK
+├── LICENSE                             # PolyForm Noncommercial 1.0.0 license
 ├── README.md                           # Full project documentation & deployment guide
 ├── assets/                             # Brand SVG/ICO artwork and social banner assets
 ├── website/                            # Static landing page hosted on GitHub Pages (https://wavhop.tech)
@@ -303,3 +304,16 @@ curl https://<your-domain>/health
   - `OCI_SSH_PRIVATE_KEY`: Contents of your SSH private key file
 - **Windows & Android Auto-Releases ([release-apps.yml](.github/workflows/release-apps.yml)):** Every push to `main` touching `windows_app/**`, `android_app/**`, or `assets/**` automatically increments the version (`v1.0.<run_number>`), runs xUnit and JUnit tests, builds `Wavhop-Setup-win-x64.exe`, `Wavhop-win-x64.exe`, and signed `Wavhop-android.apk`, and publishes a GitHub Release. Both apps include built-in GitHub Releases update checkers ([UpdateCheckerService.cs](windows_app/Services/UpdateCheckerService.cs) and [AndroidUpdateChecker.kt](android_app/app/src/main/java/com/wavhop/app/data/AndroidUpdateChecker.kt)).
 - **Website Auto-Deploy ([deploy-pages.yml](.github/workflows/deploy-pages.yml)):** Every push to `main` touching `website/**` deploys the static landing page automatically to GitHub Pages.
+
+---
+
+## License
+
+wavhop is licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
+
+- **Allowed:** Personal use, modification, redistribution, and self-hosting for any noncommercial purpose (including home labs, personal servers, research, and educational use).
+- **Not allowed without permission:** Selling wavhop, bundling it into a commercial product, or operating a monetized/commercial service using wavhop without a separate commercial license from the author.
+
+For commercial licensing inquiries, open an issue or reach out via GitHub (`@mmaarij`).
+
+> Required Notice: Copyright Maarij (https://wavhop.tech)
