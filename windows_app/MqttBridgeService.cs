@@ -22,6 +22,7 @@ public sealed class MqttBridgeService : IAsyncDisposable
     private string _currentStatus = "Unpaired";
 
     public event Action<string>? ConnectionStatusChanged;
+    public event Action? PairingConfirmed;
 
     public string CurrentStatus
     {
@@ -282,6 +283,15 @@ public sealed class MqttBridgeService : IAsyncDisposable
             var control = JsonSerializer.Deserialize<EncryptedControlPayloadV1>(decryptedJson);
             if (control != null)
             {
+                // Any valid AES-256-GCM decrypted message proves the Android phone holds this PC's QR key
+                PairingConfirmed?.Invoke();
+
+                if (string.Equals(control.Action, "pair_ack", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _gsmtcService.BroadcastCurrentStateAsync(forceRefreshThumbnail: true);
+                    return;
+                }
+
                 await _gsmtcService.ExecuteControlAsync(control);
             }
         }

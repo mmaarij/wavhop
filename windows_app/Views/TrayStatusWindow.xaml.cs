@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Wavhop.Models;
@@ -131,7 +132,7 @@ public partial class TrayStatusWindow : Window
         NowPlayingTitleText.Text = state.Title;
         NowPlayingArtistText.Text = string.IsNullOrWhiteSpace(state.Album)
             ? state.Artist
-            : $"{state.Artist} — {state.Album}";
+            : $"{state.Artist} - {state.Album}";
 
         if (state.ArtworkBase64 != _lastRenderedArtworkBase64)
         {
@@ -203,7 +204,7 @@ public partial class TrayStatusWindow : Window
                 await _mqttBridge.ReconnectWithNewProfileAsync();
             }
 
-            var modal = new QrPairingModal(profile.ToQrPayload())
+            var modal = new QrPairingModal(profile.ToQrPayload(), _mqttBridge)
             {
                 Owner = IsVisible ? this : null
             };
@@ -214,7 +215,7 @@ public partial class TrayStatusWindow : Window
             System.Windows.MessageBox.Show(
                 this,
                 $"Could not generate pairing QR code: {ex.Message}",
-                "Wavhop Pairing Error",
+                "wavhop Pairing Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
@@ -307,7 +308,7 @@ public partial class TrayStatusWindow : Window
             System.Windows.MessageBox.Show(
                 this,
                 $"Update failed: {ex.Message}",
-                "Wavhop Auto-Updater",
+                "wavhop Auto-Updater",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
             UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
@@ -316,6 +317,24 @@ public partial class TrayStatusWindow : Window
         {
             UpdateButton.IsEnabled = true;
         }
+    }
+
+    private void OnTitleBarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+        {
+            DragMove();
+        }
+    }
+
+    private void OnMinimizeClicked(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void OnCloseToTrayClicked(object sender, RoutedEventArgs e)
+    {
+        Hide();
     }
 
     private void OnQuitClicked(object sender, RoutedEventArgs e)

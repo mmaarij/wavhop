@@ -28,8 +28,8 @@ def create_app(
     app_limiter = Limiter(key_func=_resolve_client_ip)
 
     app = FastAPI(
-        title="Wavhop Cloud Provisioning API",
-        description="Zero-config MQTT Dynamic Security credential provisioner for Wavhop E2EE Media Bridge.",
+        title="wavhop Cloud Provisioning API",
+        description="Zero-config MQTT Dynamic Security credential provisioner for wavhop E2EE Media Bridge.",
         version="1.0.0",
         docs_url=None,
         redoc_url=None,

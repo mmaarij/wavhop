@@ -19,6 +19,6 @@
     }
 
     handle {
-        respond "Wavhop E2EE Cloud Relay Active" 200
+        respond "wavhop E2EE Cloud Relay Active" 200
     }
 }

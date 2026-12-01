@@ -2,7 +2,6 @@ package com.wavhop.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -121,9 +120,6 @@ class MainActivity : ComponentActivity() {
                         onRequestBatteryExemption = {
                             requestBatteryOptimizationExemption(showAlreadyEnabledToast = true)
                         },
-                        onOpenAutoStartSettings = {
-                            openOemAutoStartOrAppSettings()
-                        },
                         onCheckForUpdates = {
                             viewModel.checkForUpdates(silent = false)
                         },
@@ -208,45 +204,13 @@ class MainActivity : ComponentActivity() {
             } else if (showAlreadyEnabledToast) {
                 Toast.makeText(
                     this,
-                    "Background battery is already unrestricted for Wavhop.",
+                    "Background battery is already unrestricted for wavhop.",
                     Toast.LENGTH_SHORT
                 ).show()
             }
         } catch (e: Exception) {
             openAppDetailsSettings()
         }
-    }
-
-    /**
-     * Opens OEM-specific Auto-Start management screen (Xiaomi MIUI/HyperOS, OnePlus,
-     * Oppo/Realme, Huawei, Vivo, Asus, Samsung) when present, falling back cleanly to
-     * standard Android App Info settings.
-     */
-    private fun openOemAutoStartOrAppSettings() {
-        val oemIntents = listOf(
-            Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
-            Intent().setComponent(ComponentName("com.letv.android.letvsafe", "com.letv.android.letvsafe.AutobootManageActivity")),
-            Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
-            Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity")),
-            Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
-            Intent().setComponent(ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")),
-            Intent().setComponent(ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")),
-            Intent().setComponent(ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
-            Intent().setComponent(ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.entry.FunctionActivity")),
-            Intent().setComponent(ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"))
-        )
-
-        for (candidate in oemIntents) {
-            try {
-                if (packageManager.resolveActivity(candidate, PackageManager.MATCH_DEFAULT_ONLY) != null) {
-                    startActivity(candidate)
-                    return
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        openAppDetailsSettings()
     }
 
     private fun openAppDetailsSettings() {

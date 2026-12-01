@@ -239,7 +239,7 @@ fun QrScannerScreen(
                             if (scanConsumed.compareAndSet(false, true)) {
                                 val result = onQrCodeScanned(rawValue)
                                 result.onFailure { err ->
-                                    errorMessage = err.message ?: "Invalid Wavhop v1 QR code"
+                                    errorMessage = err.message ?: "Invalid wavhop v1 QR code"
                                     scanConsumed.set(false)
                                 }
                             }

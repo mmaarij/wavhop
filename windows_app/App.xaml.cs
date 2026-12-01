@@ -57,7 +57,7 @@ public partial class App : System.Windows.Application
     private void InitializeSystemTrayIcon()
     {
         var contextMenu = new ContextMenuStrip();
-        contextMenu.Items.Add("Open Wavhop Status", null, (_, _) => ShowStatusWindow());
+        contextMenu.Items.Add("Open wavhop Status", null, (_, _) => ShowStatusWindow());
         contextMenu.Items.Add("Pair Android Phone...", null, async (_, _) =>
         {
             ShowStatusWindow();
@@ -67,12 +67,12 @@ public partial class App : System.Windows.Application
             }
         });
         contextMenu.Items.Add(new ToolStripSeparator());
-        contextMenu.Items.Add("Quit Wavhop", null, (_, _) => ShutdownApplication());
+        contextMenu.Items.Add("Quit wavhop", null, (_, _) => ShutdownApplication());
 
         _notifyIcon = new NotifyIcon
         {
             Icon = CreateTrayIcon(),
-            Text = "Wavhop — Cross-Device Media Bridge",
+            Text = "wavhop - Cross-Device Media Bridge",
             Visible = true,
             ContextMenuStrip = contextMenu
         };

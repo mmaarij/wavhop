@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Wavhop" width="180" />
+  <img src="assets/logo.svg" alt="wavhop" width="180" />
 </p>
 
 <p align="center">
@@ -8,11 +8,11 @@
 
 ---
 
-**Wavhop** is an open-source, end-to-end encrypted (`AES-256-GCM`) cross-device media bridge that replicates **Spotify Connect** for *any* media playing on one or more Windows PCs (YouTube Music in a browser, Spotify, VLC, local video/audio players) and surfaces it as a **native Android system media notification** (lock screen, quick settings media card, seek scrubber, and physical hardware volume buttons) without needing to open the Android app during daily use.
+**wavhop** is an open-source, end-to-end encrypted (`AES-256-GCM`) cross-device media bridge that replicates **Spotify Connect** for *any* media playing on one or more Windows PCs (YouTube Music in a browser, Spotify, VLC, local video/audio players) and surfaces it as a **native Android system media notification** (lock screen, quick settings media card, seek scrubber, and physical hardware volume buttons) without needing to open the Android app during daily use.
 
 ---
 
-## Why Wavhop Exists
+## Why wavhop Exists
 
 - **Bypasses Wi-Fi Client Isolation:** Traditional tools (KDE Connect, Windows Phone Link) rely on local subnet discovery (`mDNS`/UDP), which fails on university/student accommodation Wi-Fi and public networks with AP/client isolation enabled, while Bluetooth AVRCP is limited in range and reliability.
 - **Cross-Network Cloud Relay:** Both the Windows PC and Android phone connect outward over TLS (`mqtts://` on port `8883`) to a lightweight Eclipse Mosquitto 2.x broker hosted on an Oracle Cloud Always Free ARM VM (`VM.Standard.A1.Flex`), enabling sub-second control even when the PC is on restrictive Wi-Fi and the phone is on 5G cellular data.

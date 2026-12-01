@@ -14,8 +14,8 @@
   #define PublishDir "..\release-out"
 #endif
 
-#define MyAppName "Wavhop"
-#define MyAppPublisher "Wavhop"
+#define MyAppName "wavhop"
+#define MyAppPublisher "wavhop"
 #define MyAppURL "https://github.com/mmaarij/wavhop"
 #define MyAppExeName "Wavhop.exe"
 
@@ -51,7 +51,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Launch Wavhop automatically at Windows sign-in"; GroupDescription: "Startup:"; Flags: checkedonce
+Name: "autostart"; Description: "Launch wavhop automatically at Windows sign-in"; GroupDescription: "Startup:"; Flags: checkedonce
 
 [Files]
 Source: "{#PublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion

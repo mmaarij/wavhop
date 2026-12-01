@@ -19,7 +19,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="Wavhop"
+        android:label="wavhop"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
@@ -32,7 +32,7 @@
             android:name=".LauncherAlias"
             android:enabled="true"
             android:exported="true"
-            android:label="Wavhop"
+            android:label="wavhop"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

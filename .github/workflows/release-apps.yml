@@ -1,4 +1,4 @@
-name: Build & Release Wavhop (Windows + Android)
+name: Build & Release wavhop (Windows + Android)
 
 on:
   push:
@@ -136,7 +136,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: Wavhop ${{ env.RELEASE_TAG }}
+          name: wavhop ${{ env.RELEASE_TAG }}
           generate_release_notes: true
           make_latest: true
           fail_on_unmatched_files: true

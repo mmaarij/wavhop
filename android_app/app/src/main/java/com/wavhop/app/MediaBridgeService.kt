@@ -392,7 +392,7 @@ class MediaBridgeService : Service() {
 
         return NotificationCompat.Builder(this, FGS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_laptop)
-            .setContentTitle("Wavhop")
+            .setContentTitle("wavhop")
             .setContentText(statusLine)
             .setContentIntent(openAppIntent)
             .setOngoing(true)
@@ -419,16 +419,16 @@ class MediaBridgeService : Service() {
 
             val standbyChannel = NotificationChannel(
                 FGS_CHANNEL_ID,
-                "Wavhop Background Relay Service",
+                "wavhop Background Relay Service",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Keeps Wavhop connected to paired Windows PCs"
+                description = "Keeps wavhop connected to paired Windows PCs"
                 setShowBadge(false)
             }
 
             val mediaChannel = NotificationChannel(
                 MEDIA_CHANNEL_ID,
-                "Wavhop Media Controls",
+                "wavhop Media Controls",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Native media player controls for audio playing on paired Windows PCs"
@@ -538,6 +538,8 @@ class MediaBridgeService : Service() {
                         val client = mqttClients[profile.deviceId] ?: return@launch
                         client.subscribe(profile.wildcardStateTopic, 1).waitForCompletion(5_000L)
                         Log.i(TAG, "Subscribed to wildcard topic ${profile.wildcardStateTopic}")
+                        // Send encrypted pair_ack so the Windows PC knows pairing succeeded and can auto-close the QR modal
+                        sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "pair_ack"))
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed to subscribe to ${profile.wildcardStateTopic}", e)
                     }
