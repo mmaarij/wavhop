@@ -18,6 +18,7 @@
 - **Cross-Network Cloud Relay:** Both the Windows PC and Android phone connect outward over TLS (`mqtts://` on port `8883`) to a lightweight Eclipse Mosquitto 2.x broker hosted on an Oracle Cloud Always Free ARM VM (`VM.Standard.A1.Flex`), enabling sub-second control even when the PC is on restrictive Wi-Fi and the phone is on 5G cellular data.
 - **Zero-Config & Privacy-First (E2EE):** Pairing is performed once by scanning a QR code generated on the Windows PC. All track metadata, album artwork, playback state, and remote commands are **End-to-End Encrypted (`AES-256-GCM`)** using a 256-bit key shared strictly via the QR code. The cloud broker only ever relays opaque Base64 ciphertext.
 - **Multi-PC Arbitration:** One Android phone can pair with multiple Windows PCs (e.g., *"Work Laptop"*, *"Gaming Rig"*) and automatically switch lock-screen media and volume control to whichever PC is actively playing.
+- **Automatic Smartwatch & Fitness Band Support:** Because wavhop uses native Android `MediaSessionCompat` and `VolumeProviderCompat` controls, any paired smartwatch or fitness band (Wear OS, Galaxy Watch, Garmin, Xiaomi/Amazfit bands, etc.) automatically mirrors track info, playback buttons, and PC volume controls right on your wrist with zero extra setup.
 
 ---
 
