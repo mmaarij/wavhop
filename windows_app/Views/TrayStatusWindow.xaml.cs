@@ -17,6 +17,8 @@ public partial class TrayStatusWindow : Window
     private readonly Func<StoredDeviceProfile> _getProfile;
     private readonly Action<StoredDeviceProfile> _setProfile;
     private readonly Action _onExplicitExit;
+    private readonly UpdateCheckerService _updateChecker = new();
+    private AvailableUpdate? _pendingUpdate;
     private bool _suppressStartupToggleEvent;
     private string? _lastRenderedArtworkBase64;
 
@@ -57,6 +59,8 @@ public partial class TrayStatusWindow : Window
         {
             var initial = await _gsmtcService.GetCurrentStateAsync();
             UpdateMediaCard(initial);
+            UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
+            await CheckForUpdatesSilentlyAsync();
         };
     }
 
@@ -242,6 +246,76 @@ public partial class TrayStatusWindow : Window
             return;
 
         StartupRegistryService.SetStartupEnabled(StartWithWindowsCheckBox.IsChecked == true);
+    }
+
+    public async Task CheckForUpdatesSilentlyAsync()
+    {
+        try
+        {
+            var update = await _updateChecker.CheckForUpdateAsync();
+            if (update != null)
+            {
+                _pendingUpdate = update;
+                UpdateButton.Content = $"UPDATE TO {update.TagName.ToUpperInvariant()}";
+                UpdateButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
+                UpdateButton.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
+                UpdateButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
+            }
+        }
+        catch
+        {
+            // Ignore offline/rate-limit errors during silent startup check
+        }
+    }
+
+    private async void OnUpdateButtonClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            UpdateButton.IsEnabled = false;
+
+            if (_pendingUpdate == null)
+            {
+                UpdateButton.Content = "CHECKING...";
+                var found = await _updateChecker.CheckForUpdateAsync();
+                if (found == null)
+                {
+                    UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • UP TO DATE";
+                    return;
+                }
+                _pendingUpdate = found;
+            }
+
+            var targetUpdate = _pendingUpdate;
+            UpdateButton.Content = $"DOWNLOADING {targetUpdate.TagName.ToUpperInvariant()}...";
+            var progress = new Progress<int>(pct =>
+            {
+                UpdateButton.Content = $"DOWNLOADING {pct}%";
+            });
+
+            await _updateChecker.DownloadAndApplyUpdateAsync(
+                targetUpdate,
+                () =>
+                {
+                    AllowExit = true;
+                    _onExplicitExit();
+                },
+                progress);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                $"Update failed: {ex.Message}",
+                "Wavhop Auto-Updater",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
+        }
+        finally
+        {
+            UpdateButton.IsEnabled = true;
+        }
     }
 
     private void OnQuitClicked(object sender, RoutedEventArgs e)

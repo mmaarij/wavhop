@@ -315,28 +315,42 @@
                 </Grid>
             </Border>
 
-            <!-- Footer: Startup Toggle & Quit -->
+            <!-- Footer: Startup Toggle, Version/Updates & Quit -->
             <Grid Grid.Row="2" Margin="0,14,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <CheckBox x:Name="StartWithWindowsCheckBox"
-                          Content="Launch automatically at Windows sign-in"
+                          Content="Launch at Windows sign-in"
                           Foreground="#888888"
-                          FontSize="12.5"
+                          FontSize="12"
                           VerticalAlignment="Center"
                           Checked="OnStartupToggled"
                           Unchecked="OnStartupToggled" />
-                <Button Grid.Column="1"
-                        Content="QUIT"
-                        Padding="14,5"
+                <Button x:Name="UpdateButton"
+                        Grid.Column="1"
+                        Content="CHECK UPDATES"
+                        Padding="10,5"
+                        Margin="0,0,8,0"
                         Background="#111111"
                         Foreground="#888888"
                         BorderBrush="#222222"
                         BorderThickness="1"
                         FontFamily="Consolas"
-                        FontSize="11"
+                        FontSize="10.5"
+                        Cursor="Hand"
+                        Click="OnUpdateButtonClicked" />
+                <Button Grid.Column="2"
+                        Content="QUIT"
+                        Padding="12,5"
+                        Background="#111111"
+                        Foreground="#888888"
+                        BorderBrush="#222222"
+                        BorderThickness="1"
+                        FontFamily="Consolas"
+                        FontSize="10.5"
                         Cursor="Hand"
                         Click="OnQuitClicked" />
             </Grid>

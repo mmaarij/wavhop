@@ -19,7 +19,8 @@
 wavhop/
 ├── .github/
 │   └── workflows/
-│       └── deploy-cloud.yml            # GitHub Actions CI/CD: runs pytest & auto-deploys cloud_app to OCI VM
+│       ├── deploy-cloud.yml            # GitHub Actions CI/CD: runs pytest & auto-deploys cloud_app to OCI VM
+│       └── release-apps.yml            # GitHub Actions Release: builds & publishes Wavhop-win-x64.exe & Wavhop-android.apk
 ├── GEMINI.md                           # Strict architectural, topic, and cryptographic invariants
 ├── README.md                           # Full project documentation & deployment guide
 ├── cloud_app/                          # Dockerized Mosquitto 2.x + Dynamic Security, FastAPI provisioner, Caddy TLS
@@ -230,10 +231,9 @@ sudo docker compose restart mosquitto
 curl https://<your-domain>/health
 ```
 
-### 3. Automatic GitHub Actions Deployment (`.github/workflows/deploy-cloud.yml`)
-Every push to `main` touching `cloud_app/**` automatically runs `pytest` and deploys updates to your Oracle VM over SSH without touching your `.env` or persistent Docker volumes (`mosquitto_data`, `caddy_data`).
-
-Add these three repository secrets in **GitHub → Settings → Secrets and variables → Actions**:
-- `OCI_HOST`: Your Oracle VM's Public IPv4 address
-- `OCI_USER`: `ubuntu`
-- `OCI_SSH_PRIVATE_KEY`: Your Oracle VM SSH private key
+### 3. Automatic GitHub Actions Deployment & App Releases
+- **Cloud Auto-Deploy ([deploy-cloud.yml](file:///d:/Programming/wavhop/.github/workflows/deploy-cloud.yml)):** Every push to `main` touching `cloud_app/**` automatically runs `pytest` and deploys updates to your Oracle VM over SSH without touching your `.env` or persistent Docker volumes (`mosquitto_data`, `caddy_data`). Add these three repository secrets in **GitHub → Settings → Secrets and variables → Actions**:
+  - `OCI_HOST`: `92.5.138.32`
+  - `OCI_USER`: `ubuntu`
+  - `OCI_SSH_PRIVATE_KEY`: Contents of your `wavhop-ssh.key` file
+- **Windows & Android Auto-Releases ([release-apps.yml](file:///d:/Programming/wavhop/.github/workflows/release-apps.yml)):** Every push to `main` touching `windows_app/**` or `android_app/**` automatically increments the version (`v1.0.<run_number>`), runs xUnit and JUnit tests, builds `Wavhop-win-x64.exe` and `Wavhop-android.apk`, and publishes a GitHub Release. The Windows app includes an in-place auto-updater ([UpdateCheckerService.cs](file:///d:/Programming/wavhop/windows_app/Services/UpdateCheckerService.cs)) that checks GitHub Releases on startup and updates `Wavhop.exe` with one click.

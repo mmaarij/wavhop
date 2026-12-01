@@ -12,7 +12,7 @@ on:
 
 jobs:
   test-and-deploy:
-    name: Verify Pytest & Deploy to OCI ARM VM
+    name: Verify Pytest & Deploy to OCI VM
     runs-on: ubuntu-latest
 
     steps:
@@ -50,10 +50,28 @@ jobs:
               echo "ERROR: Git repository not found at ${REPO_DIR}. Clone your repo on the VM first." >&2
               exit 1
             fi
+
             cd "${REPO_DIR}"
-            git fetch origin
-            git reset --hard "origin/${GITHUB_REF_NAME}"
-            chmod +x cloud_app/mosquitto/entrypoint.sh cloud_app/deploy/*.sh
+
+            echo "==> [1/4] Fetching origin and discarding all local tracked/untracked changes (preserving cloud_app/.env)..."
+            git fetch --all --prune
+            git checkout -f "${{ github.ref_name }}"
+            git reset --hard "origin/${{ github.ref_name }}"
+            git clean -fd -e cloud_app/.env
+
+            echo "==> [2/4] Verbosely granting execute permissions on all shell scripts..."
+            find cloud_app -type f -name "*.sh" -exec chmod -v +x {} +
+            chmod -v +x cloud_app/mosquitto/entrypoint.sh cloud_app/deploy/setup_oci.sh
+            ls -la cloud_app/mosquitto/entrypoint.sh cloud_app/deploy/setup_oci.sh
+
+            echo "==> [3/4] Rebuilding and restarting cloud_app containers..."
             cd cloud_app
+            if [ ! -f ".env" ]; then
+              echo "ERROR: cloud_app/.env is missing on the VM!" >&2
+              exit 1
+            fi
             sudo docker compose up -d --build --remove-orphans
             sudo docker image prune -f
+
+            echo "==> [4/4] Verifying container status..."
+            sudo docker compose ps
