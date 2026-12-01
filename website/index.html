@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>wavhop - Spotify Connect for anything playing on Windows</title>
+  <meta
+    name="description"
+    content="Open-source, end-to-end encrypted (AES-256-GCM) media bridge that brings native Android lock-screen, smartwatch, and hardware volume controls to any media playing on Windows."
+  />
+  <meta property="og:title" content="wavhop - Control Windows media natively from Android" />
+  <meta
+    property="og:description"
+    content="Spotify Connect for YouTube Music, Spotify, VLC, or any Windows player. End-to-end encrypted, works over 5G and restrictive Wi-Fi, pairs in one QR scan."
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://wavhop.tech/" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#" aria-label="wavhop home">
+        <img src="assets/logo-right.svg" alt="wavhop" />
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#setup">Setup</a>
+        <a href="#security">Privacy</a>
+        <a href="#download">Download</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a
+          id="relay-status-pill"
+          class="status-pill"
+          href="https://wavhop.statuspage.me/"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="View live MQTT relay status"
+        >
+          <span id="relay-status-dot" class="status-dot checking" aria-hidden="true"></span>
+          <span id="relay-status-text" class="status-text">Checking...</span>
+        </a>
+        <a
+          class="btn btn-sm"
+          href="https://github.com/mmaarij/wavhop"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-header">
+          <div class="eyebrow">Open Source &bull; End-to-End Encrypted &bull; Zero Config</div>
+          <h1>Spotify Connect for <span>everything</span> playing on Windows.</h1>
+          <p class="hero-sub">
+            Control YouTube Music, Spotify, VLC, or any browser tab on your Windows PC directly from your
+            Android lock screen, quick settings, smartwatch, and physical volume buttons - over any Wi-Fi or 5G network.
+          </p>
+          <div class="hero-ctas">
+            <a id="hero-win-btn" class="btn btn-primary" href="#download">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 5.55L10.35 4.5v7.1H3V5.55zm0 12.9l7.35 1.05v-7H3v5.95zm8.25 1.18L21 21v-8.5h-9.75v7.13zm0-15.26v7.23H21V3l-9.75 1.37z" />
+              </svg>
+              Download for Windows
+            </a>
+            <a id="hero-and-btn" class="btn btn-outline-accent" href="#download">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 00-.83.22l-1.88 3.24a11.463 11.463 0 00-8.94 0L5.65 5.67a.643.643 0 00-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 001 18h22a10.78 10.78 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" />
+              </svg>
+              Download for Android
+            </a>
+          </div>
+          <div id="release-meta" class="release-meta">Fetching latest release from GitHub...</div>
+        </div>
+
+        <!-- Interactive Live Bridge Demo -->
+        <div class="demo-shell">
+          <div class="demo-topbar">
+            <div class="demo-label">
+              <span class="status-dot" aria-hidden="true"></span>
+              Interactive Bridge Preview
+            </div>
+            <div class="demo-hint">Try clicking controls on the Android card</div>
+          </div>
+
+          <div class="demo-grid">
+            <!-- Windows PC Card -->
+            <div class="device-card">
+              <div class="device-card-head">
+                <span class="device-tag">Windows PC &bull; System Tray</span>
+                <span class="live-badge"><span class="status-dot" aria-hidden="true"></span> Live</span>
+              </div>
+              <div class="media-row">
+                <div id="pc-art" class="album-art"></div>
+                <div class="track-meta">
+                  <div id="pc-source" class="track-source">YouTube Music</div>
+                  <div id="pc-title" class="track-title">Your Cat</div>
+                  <div id="pc-artist" class="track-artist">Slaughter Beach, Dog &bull; Motorcycle.jpg</div>
+                </div>
+              </div>
+              <div class="pc-stats">
+                <div class="pc-stat">
+                  <div class="pc-stat-label">Playback</div>
+                  <div id="pc-status" class="pc-stat-value">Playing</div>
+                </div>
+                <div class="pc-stat">
+                  <div class="pc-stat-label">PC Master Volume</div>
+                  <div id="pc-vol" class="pc-stat-value">65%</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Encrypted Relay Pipe -->
+            <div class="relay-node">
+              <div class="relay-pill">AES-256-GCM Relay</div>
+              <div id="relay-packet" class="relay-packet">9fA8kQ2mZ+7vR0xL...==</div>
+              <div class="relay-sub">relay.wavhop.tech:8883</div>
+            </div>
+
+            <!-- Android Lock-Screen Card -->
+            <div class="device-card">
+              <div class="device-card-head">
+                <span class="device-tag">Android &bull; Lock Screen</span>
+                <span class="device-tag" id="and-device-label">Work Laptop</span>
+              </div>
+              <div class="media-row">
+                <div id="and-art" class="album-art"></div>
+                <div class="track-meta">
+                  <div id="and-source" class="track-source">YouTube Music</div>
+                  <div id="and-title" class="track-title">Your Cat</div>
+                  <div id="and-artist" class="track-artist">Slaughter Beach, Dog</div>
+                </div>
+              </div>
+
+              <div class="progress-wrap">
+                <input
+                  id="demo-seek"
+                  class="progress-bar"
+                  type="range"
+                  min="0"
+                  max="199"
+                  value="72"
+                  aria-label="Seek track position"
+                />
+                <div class="progress-times">
+                  <span id="demo-elapsed">1:12</span>
+                  <span id="demo-duration">3:19</span>
+                </div>
+              </div>
+
+              <div class="android-controls">
+                <div class="transport-group">
+                  <button id="demo-prev" class="ctrl-btn" type="button" title="Previous track" aria-label="Previous track">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" /></svg>
+                  </button>
+                  <button id="demo-play" class="ctrl-btn ctrl-btn-play" type="button" title="Play or pause" aria-label="Play or pause">
+                    <svg id="demo-play-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+                  </button>
+                  <button id="demo-next" class="ctrl-btn" type="button" title="Next track" aria-label="Next track">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" /></svg>
+                  </button>
+                </div>
+
+                <div class="vol-group">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="color: var(--text-muted); flex-shrink: 0;">
+                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
+                  </svg>
+                  <input
+                    id="demo-vol"
+                    class="progress-bar"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="65"
+                    aria-label="PC Volume"
+                  />
+                  <span id="demo-vol-label" class="vol-label">65%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Why wavhop</div>
+          <h2>Built for the networks where local tools fail.</h2>
+          <p>
+            No mDNS subnet discovery, no flaky Bluetooth AVRCP, and no need to open an app every time you want to pause a song.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                <circle cx="12" cy="20" r="1" />
+              </svg>
+            </div>
+            <h3>Works on Uni Wi-Fi &amp; 5G</h3>
+            <p>
+              Both devices connect outbound over TLS to a lightweight cloud relay, bypassing AP/client isolation completely. Control your PC even when your phone is on cellular data.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="5" y="2" width="14" height="20" rx="2" />
+                <path d="M9 12h6" />
+                <path d="M9 16h6" />
+                <path d="M9 8h3" />
+              </svg>
+            </div>
+            <h3>Native Android Media Card</h3>
+            <p>
+              Surfaces album art, live seek scrubbing, track controls, and physical hardware volume rocker support straight on your lock screen and quick settings panel.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="7" />
+                <polyline points="12 9 12 12 13.5 13.5" />
+                <path d="M16.51 17.35l-.35 3.83a2 2 0 0 1-2 1.82H9.83a2 2 0 0 1-2-1.82l-.35-3.83m.01-10.7l.35-3.83A2 2 0 0 1 9.83 1h4.35a2 2 0 0 1 2 1.82l.35 3.83" />
+              </svg>
+            </div>
+            <h3>Automatic Smartwatch Control</h3>
+            <p>
+              Because wavhop integrates with Android's native MediaSession, Wear OS, Galaxy Watch, Garmin, and fitness bands mirror tracks and PC volume with zero extra setup.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <line x1="8" y1="21" x2="16" y2="21" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+              </svg>
+            </div>
+            <h3>Multi-PC Arbitration</h3>
+            <p>
+              Pair your phone with multiple Windows PCs like a work laptop and gaming rig. Android automatically switches lock-screen control to whichever PC is actively playing.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="4" y="4" width="10" height="16" rx="2" />
+                <rect x="14" y="8" width="6" height="12" rx="1.5" />
+              </svg>
+            </div>
+            <h3>Phone, Tablet &amp; More</h3>
+            <p>
+              Pair one PC with as many Android devices as you own. All paired phones and tablets stay synchronized in real time and can control playback simultaneously.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+            </div>
+            <h3>True Zero-Knowledge E2EE</h3>
+            <p>
+              Every song title, artwork thumbnail, and button press is encrypted with AES-256-GCM using a key generated locally on your PC. The cloud relay only ever sees ciphertext.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section id="setup" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">How it works</div>
+          <h2>Paired in 15 seconds. Zero accounts.</h2>
+          <p>
+            No sign-ups, no broker URLs, no port forwarding, and no passwords to type.
+          </p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">STEP 01</div>
+            <h3>Install on Windows &amp; Android</h3>
+            <p>
+              Run the lightweight per-user Windows installer (no admin prompt required) and install the signed Android APK on your phone or tablet.
+            </p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">STEP 02</div>
+            <h3>Scan the QR code once</h3>
+            <p>
+              Click <strong>Pair Android Phone (QR)</strong> in the Windows tray app and scan it from Android. Your 256-bit AES key transfers directly over the screen and never touches the server.
+            </p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">STEP 03</div>
+            <h3>Forget the app exists</h3>
+            <p>
+              Play anything on your PC - YouTube Music, Spotify, Twitch, VLC, or local files. Native media and volume controls appear automatically whenever audio is playing and dismiss cleanly when you stop.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security -->
+    <section id="security" class="section">
+      <div class="container">
+        <div class="security-box">
+          <div>
+            <div class="section-kicker">Privacy &amp; Architecture</div>
+            <h2 style="font-size: clamp(1.5rem, 2.8vw, 2rem); letter-spacing: -0.025em;">
+              The relay cannot read what you listen to.
+            </h2>
+            <ul class="security-list">
+              <li>
+                <span class="check-dot">&#10003;</span>
+                <span><strong>Local 256-bit AES-GCM keys:</strong> Generated on your PC and shared strictly via the QR code. The provisioning server explicitly rejects any payload containing an encryption key.</span>
+              </li>
+              <li>
+                <span class="check-dot">&#10003;</span>
+                <span><strong>Per-device dynamic credentials:</strong> Each pairing mints isolated MQTT credentials with strict directional ACLs (PC writes state, phone writes controls).</span>
+              </li>
+              <li>
+                <span class="check-dot">&#10003;</span>
+                <span><strong>OS hardware-backed storage:</strong> Credentials and keys are stored in Windows DPAPI on PC and Android Keystore (EncryptedSharedPreferences) on mobile.</span>
+              </li>
+              <li>
+                <span class="check-dot">&#10003;</span>
+                <span><strong>100% open source &amp; self-hostable:</strong> Audit every line on GitHub or deploy your own relay with a single Docker Compose command.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="code-card" aria-label="Encrypted payload specification">
+            <div class="d">// What your PC encrypts locally</div>
+            <div>{</div>
+            <div>&nbsp;&nbsp;<span class="k">"source_app"</span>: "YouTube Music",</div>
+            <div>&nbsp;&nbsp;<span class="k">"status"</span>: <span class="g">"playing"</span>,</div>
+            <div>&nbsp;&nbsp;<span class="k">"title"</span>: "Your Cat",</div>
+            <div>&nbsp;&nbsp;<span class="k">"volume_percent"</span>: 65</div>
+            <div>}</div>
+            <br />
+            <div class="d">// What the cloud broker actually sees</div>
+            <div><span class="k">topic:</span> media/users/usr_9f8a.../state</div>
+            <div><span class="k">payload:</span> Base64([12B IV][ciphertext][16B tag])</div>
+            <div><span class="g">kP8vN2xQ9mL4wR1tY7uJ3hB6cV0zX5nM...==</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Download</div>
+          <h2>Get wavhop for Windows &amp; Android</h2>
+          <p id="download-version-sub">
+            Pre-built binaries are compiled and signed automatically via GitHub Actions.
+          </p>
+        </div>
+
+        <div class="download-grid">
+          <!-- Windows -->
+          <div class="download-card">
+            <div>
+              <div class="download-card-head">
+                <h3>Windows</h3>
+                <span class="platform-badge">Win 10 / 11 x64</span>
+              </div>
+              <p>
+                Lightweight system-tray daemon hooking into Windows System Media Transport Controls (SMTC) and Core Audio master volume.
+              </p>
+              <ul class="download-notes">
+                <li>&bull; Per-user installer - no administrator/UAC prompt needed</li>
+                <li>&bull; Optional start-on-login &amp; 1-click in-app auto-updater</li>
+                <li>&bull; Clean uninstall removes all shortcuts and local keys</li>
+              </ul>
+            </div>
+            <div class="download-actions">
+              <a
+                id="dl-win-setup"
+                class="btn btn-primary"
+                href="https://github.com/mmaarij/wavhop/releases/latest"
+              >
+                Download Installer (.exe)
+              </a>
+              <a
+                id="dl-win-portable"
+                class="btn"
+                href="https://github.com/mmaarij/wavhop/releases/latest"
+              >
+                Portable (.exe)
+              </a>
+            </div>
+          </div>
+
+          <!-- Android -->
+          <div class="download-card">
+            <div>
+              <div class="download-card-head">
+                <h3>Android</h3>
+                <span class="platform-badge">Android 8.0+</span>
+              </div>
+              <p>
+                Native background bridge supporting lock-screen controls, quick settings media cards, hardware volume buttons, and smartwatches.
+              </p>
+              <ul class="download-notes">
+                <li>&bull; Works on Android phones and tablets simultaneously</li>
+                <li>&bull; Signed release APK with seamless in-place updates</li>
+                <li>&bull; Grant Notifications &amp; Unrestricted Battery for 24/7 sync</li>
+              </ul>
+            </div>
+            <div class="download-actions">
+              <a
+                id="dl-android-apk"
+                class="btn btn-primary"
+                href="https://github.com/mmaarij/wavhop/releases/latest"
+              >
+                Download APK
+              </a>
+              <a
+                class="btn"
+                href="https://github.com/mmaarij/wavhop/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                All Releases
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand brand-footer">
+        <img src="assets/logo-right.svg" alt="wavhop" />
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/mmaarij/wavhop" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/mmaarij/wavhop/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://wavhop.statuspage.me/" target="_blank" rel="noopener noreferrer">Relay Status</a>
+        <a href="https://github.com/mmaarij/wavhop#oracle-cloud-vmstandarda1flex-setup--cicd-auto-deployment" target="_blank" rel="noopener noreferrer">Self-Host</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
