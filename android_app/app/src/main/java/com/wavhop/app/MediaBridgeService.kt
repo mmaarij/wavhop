@@ -1,0 +1,708 @@
+package com.wavhop.app
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.media.VolumeProviderCompat
+import androidx.media.app.NotificationCompat.MediaStyle
+import com.wavhop.app.crypto.AesGcmCrypto
+import com.wavhop.app.data.ControlCommandPayloadV1
+import com.wavhop.app.data.DecryptedPcMediaState
+import com.wavhop.app.data.PairedPcProfile
+import com.wavhop.app.data.PairedPcRepository
+import com.wavhop.app.service.MultiPcSessionArbitrator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient
+import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions
+import org.eclipse.paho.client.mqttv3.MqttMessage
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
+import org.json.JSONObject
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.SSLSocketFactory
+import kotlin.math.min
+import kotlin.math.pow
+
+class MediaBridgeService : Service() {
+
+    companion object {
+        private const val TAG = "MediaBridgeService"
+        private const val FGS_CHANNEL_ID = "wavhop_background_bridge_channel"
+        private const val MEDIA_CHANNEL_ID = "wavhop_media_controls_channel"
+        private const val FGS_NOTIFICATION_ID = 1001
+        private const val MEDIA_NOTIFICATION_ID = 1002
+
+        const val ACTION_REFRESH_PROFILES = "com.wavhop.app.ACTION_REFRESH_PROFILES"
+        private const val ACTION_PLAY = "com.wavhop.app.ACTION_PLAY"
+        private const val ACTION_PAUSE = "com.wavhop.app.ACTION_PAUSE"
+        private const val ACTION_NEXT = "com.wavhop.app.ACTION_NEXT"
+        private const val ACTION_PREV = "com.wavhop.app.ACTION_PREV"
+        private const val EXTRA_DEVICE_ID = "extra_device_id"
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private val mediaSessions = ConcurrentHashMap<String, MediaSessionCompat>()
+    private val volumeProviders = ConcurrentHashMap<String, VolumeProviderCompat>()
+    private val artworkCache = ConcurrentHashMap<String, Pair<String, Bitmap>>()
+    private val arbitrator = MultiPcSessionArbitrator()
+
+    private val mqttClients = ConcurrentHashMap<String, MqttAsyncClient>()
+    private val mqttJobs = ConcurrentHashMap<String, Job>()
+    private var staleCheckJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        PairedPcRepository.ensureInitialized(applicationContext)
+        acquireWakeLock()
+        createNotificationChannels()
+        startForeground(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
+        registerNetworkCallback()
+        startStaleSessionSweepLoop()
+
+        serviceScope.launch {
+            PairedPcRepository.profilesFlow.collect { profiles ->
+                syncMqttConnections(profiles)
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val targetDeviceId = intent?.getStringExtra(EXTRA_DEVICE_ID)
+            ?: PairedPcRepository.activeDeviceIdFlow.value
+
+        when (intent?.action) {
+            ACTION_REFRESH_PROFILES -> {
+                syncMqttConnections(PairedPcRepository.getProfiles(applicationContext))
+            }
+            ACTION_PLAY -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "play")) }
+            ACTION_PAUSE -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "pause")) }
+            ACTION_NEXT -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "next")) }
+            ACTION_PREV -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "previous")) }
+        }
+        return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (PairedPcRepository.getProfiles(applicationContext).any { it.isEnabled }) {
+            val restartIntent = Intent(applicationContext, MediaBridgeService::class.java)
+            val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(
+                    applicationContext,
+                    99,
+                    restartIntent,
+                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                PendingIntent.getService(
+                    applicationContext,
+                    99,
+                    restartIntent,
+                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.set(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 1_000L,
+                pendingIntent
+            )
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun acquireWakeLock() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Wavhop::MqttBridgeWakeLock").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    private fun getOrCreateMediaSession(profile: PairedPcProfile, initialVolume: Int): MediaSessionCompat {
+        return mediaSessions.getOrPut(profile.deviceId) {
+            val sessionTag = "Wavhop_${profile.deviceId}"
+            val session = MediaSessionCompat(this, sessionTag)
+
+            val volumeProvider = object : VolumeProviderCompat(
+                VOLUME_CONTROL_ABSOLUTE,
+                100,
+                initialVolume.coerceIn(0, 100)
+            ) {
+                override fun onSetVolumeTo(volume: Int) {
+                    val clamped = volume.coerceIn(0, 100)
+                    currentVolume = clamped
+                    sendEncryptedControl(
+                        profile.deviceId,
+                        ControlCommandPayloadV1(action = "set_volume", volumePercent = clamped)
+                    )
+                }
+
+                override fun onAdjustVolume(direction: Int) {
+                    if (direction == 0) return
+                    val nextVol = (currentVolume + (direction * 5)).coerceIn(0, 100)
+                    currentVolume = nextVol
+                    sendEncryptedControl(
+                        profile.deviceId,
+                        ControlCommandPayloadV1(action = "set_volume", volumePercent = nextVol)
+                    )
+                }
+            }
+            volumeProviders[profile.deviceId] = volumeProvider
+            session.setPlaybackToRemote(volumeProvider)
+
+            session.setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() {
+                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "play"))
+                }
+
+                override fun onPause() {
+                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "pause"))
+                }
+
+                override fun onStop() {
+                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "pause"))
+                }
+
+                override fun onSkipToNext() {
+                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "next"))
+                }
+
+                override fun onSkipToPrevious() {
+                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "previous"))
+                }
+
+                override fun onSeekTo(pos: Long) {
+                    sendEncryptedControl(
+                        profile.deviceId,
+                        ControlCommandPayloadV1(action = "seek", seekPositionMs = pos.coerceAtLeast(0L))
+                    )
+                }
+            })
+
+            session
+        }
+    }
+
+    private fun updateMediaSessionForState(profile: PairedPcProfile, state: DecryptedPcMediaState) {
+        val session = getOrCreateMediaSession(profile, state.volumePercent)
+        volumeProviders[profile.deviceId]?.currentVolume = state.volumePercent.coerceIn(0, 100)
+
+        val metadataBuilder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, state.title.ifBlank { state.deviceName })
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, state.artist.ifBlank { state.sourceApp })
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, state.album)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, state.title.ifBlank { state.deviceName })
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, state.deviceName)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, state.sourceApp)
+            .putLong(
+                MediaMetadataCompat.METADATA_KEY_DURATION,
+                if (state.durationMs > 0L) state.durationMs else -1L
+            )
+
+        if (state.artworkBitmap != null) {
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, state.artworkBitmap)
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, state.artworkBitmap)
+            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, state.artworkBitmap)
+        }
+
+        session.setMetadata(metadataBuilder.build())
+
+        var actions = PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_PLAY_PAUSE
+        if (state.canNext) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+        if (state.canPrevious) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+        if (state.canSeek && state.durationMs > 0L) actions = actions or PlaybackStateCompat.ACTION_SEEK_TO
+
+        val playbackStateInt = when {
+            state.isPlaying -> PlaybackStateCompat.STATE_PLAYING
+            state.isPaused -> PlaybackStateCompat.STATE_PAUSED
+            else -> PlaybackStateCompat.STATE_STOPPED
+        }
+        val playbackSpeed = if (state.isPlaying) 1.0f else 0.0f
+
+        val playbackState = PlaybackStateCompat.Builder()
+            .setActions(actions)
+            .setState(
+                playbackStateInt,
+                state.positionMs,
+                playbackSpeed,
+                SystemClock.elapsedRealtime()
+            )
+            .build()
+
+        session.setPlaybackState(playbackState)
+    }
+
+    private fun applyArbitrationDecision(decision: MultiPcSessionArbitrator.ArbitrationDecision) {
+        PairedPcRepository.setActiveDeviceId(decision.activeDeviceId)
+
+        for ((deviceId, session) in mediaSessions) {
+            val shouldBeActive = (deviceId == decision.activeDeviceId) && !decision.shouldDismissNotification
+            if (session.isActive != shouldBeActive) {
+                session.isActive = shouldBeActive
+            }
+        }
+
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val activeId = decision.activeDeviceId
+        val activeState = decision.activeState
+
+        if (decision.shouldDismissNotification || activeId == null || activeState == null) {
+            nm.cancel(MEDIA_NOTIFICATION_ID)
+            nm.notify(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
+            return
+        }
+
+        val activeSession = mediaSessions[activeId] ?: return
+        val mediaNotification = buildActivePcMediaNotification(activeState, activeSession)
+        nm.notify(MEDIA_NOTIFICATION_ID, mediaNotification)
+    }
+
+    private fun buildActivePcMediaNotification(
+        state: DecryptedPcMediaState,
+        session: MediaSessionCompat
+    ): Notification {
+        val isPlaying = state.isPlaying
+
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val prevPendingIntent = serviceActionPendingIntent(ACTION_PREV, state.deviceId, 10)
+        val playPausePendingIntent = serviceActionPendingIntent(
+            if (isPlaying) ACTION_PAUSE else ACTION_PLAY,
+            state.deviceId,
+            11
+        )
+        val nextPendingIntent = serviceActionPendingIntent(ACTION_NEXT, state.deviceId, 12)
+
+        val playPauseIcon = if (isPlaying) {
+            android.R.drawable.ic_media_pause
+        } else {
+            android.R.drawable.ic_media_play
+        }
+        val playPauseTitle = if (isPlaying) "Pause" else "Play"
+
+        val subtitleText = buildString {
+            append(state.deviceName)
+            if (state.sourceApp.isNotBlank()) {
+                append(" • ")
+                append(state.sourceApp)
+            }
+        }
+
+        return NotificationCompat.Builder(this, MEDIA_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_laptop)
+            .setContentTitle(state.title.ifBlank { state.deviceName })
+            .setContentText(state.artist.ifBlank { state.deviceName })
+            .setSubText(subtitleText)
+            .setLargeIcon(state.artworkBitmap)
+            .setContentIntent(openAppIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(isPlaying)
+            .setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_media_previous, "Previous", prevPendingIntent)
+            .addAction(playPauseIcon, playPauseTitle, playPausePendingIntent)
+            .addAction(android.R.drawable.ic_media_next, "Next", nextPendingIntent)
+            .setStyle(
+                MediaStyle()
+                    .setMediaSession(session.sessionToken)
+                    .setRemotePlaybackInfo(state.deviceName, R.drawable.ic_laptop, openAppIntent)
+                    .setShowActionsInCompactView(0, 1, 2)
+            )
+            .build()
+    }
+
+    private fun buildForegroundStandbyNotification(): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val enabledCount = PairedPcRepository.profilesFlow.value.count { it.isEnabled }
+        val connected = PairedPcRepository.mqttConnectedFlow.value
+        val statusLine = when {
+            enabledCount == 0 -> "Tap to scan your Windows PC QR code"
+            connected -> "Listening for media on $enabledCount paired PC(s)"
+            else -> "Connecting to cloud relay for $enabledCount paired PC(s)..."
+        }
+
+        return NotificationCompat.Builder(this, FGS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_laptop)
+            .setContentTitle("Wavhop")
+            .setContentText(statusLine)
+            .setContentIntent(openAppIntent)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .build()
+    }
+
+    private fun serviceActionPendingIntent(action: String, deviceId: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, MediaBridgeService::class.java)
+            .setAction(action)
+            .putExtra(EXTRA_DEVICE_ID, deviceId)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(this, requestCode, intent, flags)
+        } else {
+            PendingIntent.getService(this, requestCode, intent, flags)
+        }
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            val standbyChannel = NotificationChannel(
+                FGS_CHANNEL_ID,
+                "Wavhop Background Relay Service",
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = "Keeps Wavhop connected to paired Windows PCs"
+                setShowBadge(false)
+            }
+
+            val mediaChannel = NotificationChannel(
+                MEDIA_CHANNEL_ID,
+                "Wavhop Media Controls",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Native media player controls for audio playing on paired Windows PCs"
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+
+            nm.createNotificationChannel(standbyChannel)
+            nm.createNotificationChannel(mediaChannel)
+        }
+    }
+
+    private fun syncMqttConnections(allProfiles: List<PairedPcProfile>) {
+        val enabledProfiles = allProfiles.filter { it.isEnabled }
+        val enabledIds = enabledProfiles.map { it.deviceId }.toSet()
+
+        val removedIds = mqttClients.keys.filter { it !in enabledIds }
+        for (removedId in removedIds) {
+            mqttJobs.remove(removedId)?.cancel()
+            mqttClients.remove(removedId)?.let { client ->
+                serviceScope.launch(Dispatchers.IO) {
+                    try {
+                        client.disconnectForcibly(1_000L, 1_000L)
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            mediaSessions.remove(removedId)?.let { session ->
+                session.isActive = false
+                session.release()
+            }
+            volumeProviders.remove(removedId)
+            artworkCache.remove(removedId)
+            val decision = arbitrator.removeDevice(removedId)
+            applyArbitrationDecision(decision)
+        }
+
+        for (profile in enabledProfiles) {
+            val existingClient = mqttClients[profile.deviceId]
+            if (existingClient == null || (!existingClient.isConnected && mqttJobs[profile.deviceId]?.isActive != true)) {
+                connectProfileWithBackoff(profile)
+            }
+        }
+
+        updateOverallConnectionIndicator()
+    }
+
+    private fun connectProfileWithBackoff(profile: PairedPcProfile) {
+        mqttJobs.remove(profile.deviceId)?.cancel()
+        val job = serviceScope.launch(Dispatchers.IO) {
+            var attempt = 0
+            while (isActive) {
+                val latestProfile = PairedPcRepository.profilesFlow.value
+                    .find { it.deviceId == profile.deviceId && it.isEnabled }
+                    ?: break
+
+                try {
+                    val existing = mqttClients[latestProfile.deviceId]
+                    if (existing?.isConnected == true) break
+
+                    val clientId = "wavhop-and-${latestProfile.deviceId}-${UUID.randomUUID().toString().take(6)}"
+                    val client = existing ?: MqttAsyncClient(
+                        latestProfile.pahoServerUri,
+                        clientId,
+                        MemoryPersistence()
+                    ).also {
+                        it.setCallback(createCallbackForProfile(latestProfile))
+                        mqttClients[latestProfile.deviceId] = it
+                    }
+
+                    val options = MqttConnectOptions().apply {
+                        userName = latestProfile.username
+                        password = latestProfile.password.toCharArray()
+                        isCleanSession = false
+                        keepAliveInterval = 30
+                        connectionTimeout = 15
+                        isAutomaticReconnect = false
+                        if (latestProfile.pahoServerUri.startsWith("ssl://")) {
+                            socketFactory = SSLSocketFactory.getDefault()
+                        }
+                    }
+
+                    Log.i(TAG, "Connecting to ${latestProfile.pahoServerUri} for PC '${latestProfile.deviceName}'...")
+                    client.connect(options).waitForCompletion(15_000L)
+                    updateOverallConnectionIndicator()
+                    attempt = 0
+                    break
+                } catch (e: Exception) {
+                    attempt++
+                    updateOverallConnectionIndicator()
+                    val backoffSeconds = min(60.0, 2.0.pow(min(attempt, 6).toDouble())).toLong()
+                    Log.w(TAG, "MQTT connect failed for '${latestProfile.deviceName}' (${e.message}). Retrying in ${backoffSeconds}s...")
+                    delay(backoffSeconds * 1_000L)
+                }
+            }
+        }
+        mqttJobs[profile.deviceId] = job
+    }
+
+    private fun createCallbackForProfile(profile: PairedPcProfile): MqttCallbackExtended {
+        return object : MqttCallbackExtended {
+            override fun connectComplete(reconnect: Boolean, serverURI: String?) {
+                updateOverallConnectionIndicator()
+                serviceScope.launch(Dispatchers.IO) {
+                    try {
+                        val client = mqttClients[profile.deviceId] ?: return@launch
+                        client.subscribe(profile.wildcardStateTopic, 1).waitForCompletion(5_000L)
+                        Log.i(TAG, "Subscribed to wildcard topic ${profile.wildcardStateTopic}")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to subscribe to ${profile.wildcardStateTopic}", e)
+                    }
+                }
+            }
+
+            override fun connectionLost(cause: Throwable?) {
+                Log.w(TAG, "Connection lost for PC '${profile.deviceName}': ${cause?.message}")
+                updateOverallConnectionIndicator()
+                connectProfileWithBackoff(profile)
+            }
+
+            override fun messageArrived(topic: String?, message: MqttMessage?) {
+                val encryptedBase64 = message?.payload?.let { String(it, Charsets.UTF_8).trim() } ?: return
+                if (encryptedBase64.isEmpty() || topic == null) return
+
+                val parts = topic.split("/")
+                val topicDeviceId = if (parts.size >= 5 && parts[3] == "devices") parts[4] else profile.deviceId
+
+                val matchingProfile = PairedPcRepository.profilesFlow.value.find {
+                    it.deviceId == topicDeviceId && it.isEnabled
+                } ?: return
+
+                handleEncryptedStateMessage(matchingProfile, encryptedBase64)
+            }
+
+            override fun deliveryComplete(token: IMqttDeliveryToken?) = Unit
+        }
+    }
+
+    private fun handleEncryptedStateMessage(profile: PairedPcProfile, encryptedBase64: String) {
+        try {
+            val decryptedJson = AesGcmCrypto.decrypt(encryptedBase64, profile.aesKeyBase64)
+            val jsonObj = JSONObject(decryptedJson)
+            val rawArtB64 = when {
+                !jsonObj.isNull("artwork_base64") -> jsonObj.optString("artwork_base64", "")
+                !jsonObj.isNull("artworkBase64") -> jsonObj.optString("artworkBase64", "")
+                else -> ""
+            }.ifBlank { null }
+
+            val bitmap: Bitmap? = if (rawArtB64 != null) {
+                val cached = artworkCache[profile.deviceId]
+                if (cached != null && cached.first == rawArtB64) {
+                    cached.second
+                } else {
+                    try {
+                        val bytes = Base64.getDecoder().decode(rawArtB64)
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (decoded != null) {
+                            artworkCache[profile.deviceId] = Pair(rawArtB64, decoded)
+                        }
+                        decoded
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to decode album artwork for ${profile.deviceName}", e)
+                        null
+                    }
+                }
+            } else {
+                artworkCache.remove(profile.deviceId)
+                null
+            }
+
+            val parsedState = DecryptedPcMediaState.fromDecryptedJson(
+                deviceId = profile.deviceId,
+                fallbackDeviceName = profile.deviceName,
+                rawJson = decryptedJson,
+                artworkBitmap = bitmap,
+                receivedElapsedRealtimeMs = SystemClock.elapsedRealtime()
+            )
+
+            serviceScope.launch(Dispatchers.Main) {
+                updateMediaSessionForState(profile, parsedState)
+                val decision = arbitrator.onDeviceStateUpdated(parsedState)
+                PairedPcRepository.updateLiveState(parsedState, decision.activeDeviceId)
+                applyArbitrationDecision(decision)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to decrypt or parse state payload for PC '${profile.deviceName}'", e)
+        }
+    }
+
+    fun sendEncryptedControl(deviceId: String, command: ControlCommandPayloadV1) {
+        val profile = PairedPcRepository.profilesFlow.value.find { it.deviceId == deviceId && it.isEnabled }
+            ?: return
+
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val client = mqttClients[profile.deviceId]
+                if (client == null || !client.isConnected) {
+                    connectProfileWithBackoff(profile)
+                    return@launch
+                }
+
+                val plaintextJson = command.toJsonString()
+                val encryptedBase64 = AesGcmCrypto.encrypt(plaintextJson, profile.aesKeyBase64)
+                val mqttMsg = MqttMessage(encryptedBase64.toByteArray(Charsets.UTF_8)).apply {
+                    qos = 1
+                    isRetained = false
+                }
+                client.publish(profile.controlTopic, mqttMsg)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to publish encrypted control '${command.action}' to ${profile.deviceName}", e)
+            }
+        }
+    }
+
+    private fun startStaleSessionSweepLoop() {
+        staleCheckJob?.cancel()
+        staleCheckJob = serviceScope.launch {
+            while (isActive) {
+                delay(30_000L)
+                val decision = arbitrator.evaluate(System.currentTimeMillis())
+                applyArbitrationDecision(decision)
+            }
+        }
+    }
+
+    private fun updateOverallConnectionIndicator() {
+        val anyConnected = mqttClients.values.any {
+            try {
+                it.isConnected
+            } catch (_: Exception) {
+                false
+            }
+        }
+        PairedPcRepository.setMqttConnected(anyConnected)
+        serviceScope.launch(Dispatchers.Main) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
+        }
+    }
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            syncMqttConnections(PairedPcRepository.profilesFlow.value)
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(request, networkCallback)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not register NetworkCallback", e)
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onDestroy() {
+        unregisterNetworkCallback()
+        staleCheckJob?.cancel()
+        mqttJobs.values.forEach { it.cancel() }
+        mqttJobs.clear()
+
+        for (client in mqttClients.values) {
+            try {
+                client.disconnectForcibly(500L, 500L)
+                client.close()
+            } catch (_: Exception) {
+            }
+        }
+        mqttClients.clear()
+
+        for (session in mediaSessions.values) {
+            try {
+                session.isActive = false
+                session.release()
+            } catch (_: Exception) {
+            }
+        }
+        mediaSessions.clear()
+        volumeProviders.clear()
+        artworkCache.clear()
+        serviceScope.cancel()
+
+        wakeLock?.let {
+            if (it.isHeld) it.release()
+        }
+        super.onDestroy()
+    }
+}

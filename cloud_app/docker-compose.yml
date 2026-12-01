@@ -1,0 +1,73 @@
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: wavhop-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - wavhop_internal
+
+  mosquitto:
+    build:
+      context: ./mosquitto
+      dockerfile: Dockerfile
+    container_name: wavhop-mosquitto
+    restart: unless-stopped
+    ports:
+      - "8883:8883"
+    environment:
+      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}
+      - MOSQUITTO_ADMIN_USER=${MOSQUITTO_ADMIN_USER:?MOSQUITTO_ADMIN_USER is required}
+      - MOSQUITTO_ADMIN_PASSWORD=${MOSQUITTO_ADMIN_PASSWORD:?MOSQUITTO_ADMIN_PASSWORD is required}
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+      - caddy_data:/caddy_data:ro
+    networks:
+      - wavhop_internal
+    depends_on:
+      - caddy
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: wavhop-api
+    restart: unless-stopped
+    environment:
+      - WAVHOP_DOMAIN=${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}
+      - PUBLIC_BROKER_URL=${PUBLIC_BROKER_URL:-mqtts://${WAVHOP_DOMAIN:-wavhop.92-5-138-32.sslip.io}:8883}
+      - MOSQUITTO_INTERNAL_HOST=mosquitto
+      - MOSQUITTO_INTERNAL_PORT=1883
+      - MOSQUITTO_ADMIN_USER=${MOSQUITTO_ADMIN_USER:?MOSQUITTO_ADMIN_USER is required}
+      - MOSQUITTO_ADMIN_PASSWORD=${MOSQUITTO_ADMIN_PASSWORD:?MOSQUITTO_ADMIN_PASSWORD is required}
+      - REGISTRATION_RATE_LIMIT=${REGISTRATION_RATE_LIMIT:-10/hour}
+    networks:
+      - wavhop_internal
+    depends_on:
+      - mosquitto
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  wavhop_internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  mosquitto_data:
+  mosquitto_log:

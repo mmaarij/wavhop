@@ -1,0 +1,353 @@
+using System.Net.NetworkInformation;
+using System.Security.Authentication;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32;
+using MQTTnet;
+using MQTTnet.Client;
+using MQTTnet.Protocol;
+using Wavhop.Models;
+using Wavhop.Services;
+
+namespace Wavhop;
+
+public sealed class MqttBridgeService : IAsyncDisposable
+{
+    private readonly Func<StoredDeviceProfile> _profileProvider;
+    private readonly GsmtcService _gsmtcService;
+    private readonly IMqttClient _mqttClient;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private int _reconnectAttempt;
+    private string _currentStatus = "Unpaired";
+
+    public event Action<string>? ConnectionStatusChanged;
+
+    public string CurrentStatus
+    {
+        get => _currentStatus;
+        private set
+        {
+            if (_currentStatus != value)
+            {
+                _currentStatus = value;
+                ConnectionStatusChanged?.Invoke(value);
+            }
+        }
+    }
+
+    public MqttBridgeService(Func<StoredDeviceProfile> profileProvider, GsmtcService gsmtcService)
+    {
+        _profileProvider = profileProvider;
+        _gsmtcService = gsmtcService;
+
+        var factory = new MqttFactory();
+        _mqttClient = factory.CreateMqttClient();
+
+        _mqttClient.ConnectedAsync += OnConnectedAsync;
+        _mqttClient.DisconnectedAsync += OnDisconnectedAsync;
+        _mqttClient.ApplicationMessageReceivedAsync += OnMessageReceivedAsync;
+
+        _gsmtcService.StateChanged += PublishStateAsync;
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionEnding += OnSessionEnding;
+    }
+
+    private EncryptedStatePayloadV1 CreateStoppedPayload(StoredDeviceProfile profile) => new()
+    {
+        Version = 1,
+        TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        DeviceName = string.IsNullOrWhiteSpace(profile.DeviceName) ? Environment.MachineName : profile.DeviceName,
+        SourceApp = string.Empty,
+        Status = "stopped",
+        Title = string.Empty,
+        Artist = string.Empty,
+        Album = string.Empty,
+        PositionMs = 0,
+        DurationMs = 0,
+        VolumePercent = 0,
+        IsMuted = false,
+        CanSeek = false,
+        CanNext = false,
+        CanPrevious = false,
+        ArtworkBase64 = null
+    };
+
+    private MqttClientOptions BuildMqttOptions(StoredDeviceProfile profile)
+    {
+        var (host, port) = profile.ParseBrokerEndpoint();
+        string stoppedJson = JsonSerializer.Serialize(CreateStoppedPayload(profile));
+        string encryptedLwtBase64 = AesGcmCryptoService.Encrypt(stoppedJson, profile.AesKeyBase64!);
+
+        return new MqttClientOptionsBuilder()
+            .WithClientId($"wavhop-win-{profile.DeviceId}-{Environment.MachineName}")
+            .WithTcpServer(host, port)
+            .WithCredentials(profile.PcMqttUsername, profile.PcMqttPassword)
+            .WithCleanSession(false)
+            .WithKeepAlivePeriod(TimeSpan.FromSeconds(25))
+            .WithWillTopic(profile.StateTopic)
+            .WithWillPayload(Encoding.UTF8.GetBytes(encryptedLwtBase64))
+            .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .WithWillRetain(true)
+            .WithTlsOptions(tls =>
+            {
+                tls.UseTls(true);
+                tls.WithSslProtocols(SslProtocols.Tls12 | SslProtocols.Tls13);
+            })
+            .Build();
+    }
+
+    private async void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (_cts.IsCancellationRequested)
+            return;
+
+        var profile = _profileProvider();
+        if (!profile.IsPaired)
+            return;
+
+        if (e.Mode == PowerModes.Suspend)
+        {
+            try
+            {
+                await PublishStateAsync(CreateStoppedPayload(profile));
+                await _mqttClient.DisconnectAsync();
+            }
+            catch
+            {
+            }
+        }
+        else if (e.Mode == PowerModes.Resume)
+        {
+            await ConnectWithBackoffAsync(_cts.Token);
+        }
+    }
+
+    private void OnSessionEnding(object sender, SessionEndingEventArgs e)
+    {
+        try
+        {
+            var profile = _profileProvider();
+            if (profile.IsPaired && _mqttClient.IsConnected)
+            {
+                PublishStateAsync(CreateStoppedPayload(profile)).GetAwaiter().GetResult();
+                _mqttClient.DisconnectAsync().GetAwaiter().GetResult();
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private async void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (_cts.IsCancellationRequested || _mqttClient.IsConnected)
+            return;
+
+        if (_profileProvider().IsPaired)
+        {
+            await ConnectWithBackoffAsync(_cts.Token);
+        }
+    }
+
+    public async Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_profileProvider().IsPaired)
+        {
+            CurrentStatus = "Unpaired";
+            return;
+        }
+        await ConnectWithBackoffAsync(cancellationToken);
+    }
+
+    public async Task ReconnectWithNewProfileAsync()
+    {
+        try
+        {
+            if (_mqttClient.IsConnected)
+            {
+                await _mqttClient.DisconnectAsync();
+            }
+        }
+        catch
+        {
+        }
+
+        _reconnectAttempt = 0;
+        var profile = _profileProvider();
+        if (!profile.IsPaired)
+        {
+            CurrentStatus = "Unpaired";
+            return;
+        }
+
+        _ = ConnectWithBackoffAsync(_cts.Token);
+    }
+
+    private async Task ConnectWithBackoffAsync(CancellationToken cancellationToken)
+    {
+        if (!await _connectLock.WaitAsync(0, cancellationToken))
+            return;
+
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested && !_mqttClient.IsConnected)
+            {
+                var profile = _profileProvider();
+                if (!profile.IsPaired)
+                {
+                    CurrentStatus = "Unpaired";
+                    return;
+                }
+
+                try
+                {
+                    CurrentStatus = _reconnectAttempt == 0 ? "Connecting..." : "Reconnecting...";
+                    var options = BuildMqttOptions(profile);
+                    await _mqttClient.ConnectAsync(options, cancellationToken);
+                    _reconnectAttempt = 0;
+                    CurrentStatus = "Connected";
+                }
+                catch (Exception ex)
+                {
+                    _reconnectAttempt++;
+                    CurrentStatus = "Reconnecting...";
+                    int delaySeconds = Math.Min(30, (int)Math.Pow(2, Math.Min(_reconnectAttempt, 5)));
+                    Console.Error.WriteLine($"[MqttBridge] Connection failed ({ex.Message}). Retrying in {delaySeconds}s...");
+                    await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _connectLock.Release();
+        }
+    }
+
+    private async Task OnConnectedAsync(MqttClientConnectedEventArgs args)
+    {
+        CurrentStatus = "Connected";
+        var profile = _profileProvider();
+        if (!profile.IsPaired)
+            return;
+
+        var subscribeOptions = new MqttFactory()
+            .CreateSubscribeOptionsBuilder()
+            .WithTopicFilter(f =>
+            {
+                f.WithTopic(profile.ControlTopic);
+                f.WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
+            })
+            .Build();
+
+        await _mqttClient.SubscribeAsync(subscribeOptions, _cts.Token);
+
+        var initialState = await _gsmtcService.GetCurrentStateAsync();
+        await PublishStateAsync(initialState);
+    }
+
+    private async Task OnDisconnectedAsync(MqttClientDisconnectedEventArgs args)
+    {
+        if (_cts.IsCancellationRequested)
+            return;
+
+        var profile = _profileProvider();
+        if (!profile.IsPaired)
+        {
+            CurrentStatus = "Unpaired";
+            return;
+        }
+
+        CurrentStatus = "Reconnecting...";
+        await ConnectWithBackoffAsync(_cts.Token);
+    }
+
+    private async Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs args)
+    {
+        var profile = _profileProvider();
+        if (!profile.IsPaired || string.IsNullOrWhiteSpace(profile.AesKeyBase64))
+            return;
+
+        string encryptedBase64 = args.ApplicationMessage.ConvertPayloadToString()?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(encryptedBase64))
+            return;
+
+        try
+        {
+            string decryptedJson = AesGcmCryptoService.Decrypt(encryptedBase64, profile.AesKeyBase64);
+            var control = JsonSerializer.Deserialize<EncryptedControlPayloadV1>(decryptedJson);
+            if (control != null)
+            {
+                await _gsmtcService.ExecuteControlAsync(control);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[MqttBridge] Failed to decrypt or process incoming control payload: {ex.Message}");
+        }
+    }
+
+    public async Task PublishStateAsync(EncryptedStatePayloadV1 state)
+    {
+        if (!_mqttClient.IsConnected)
+            return;
+
+        var profile = _profileProvider();
+        if (!profile.IsPaired || string.IsNullOrWhiteSpace(profile.AesKeyBase64))
+            return;
+
+        try
+        {
+            var outgoing = state with
+            {
+                DeviceName = string.IsNullOrWhiteSpace(profile.DeviceName) ? Environment.MachineName : profile.DeviceName,
+                TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            };
+
+            string json = JsonSerializer.Serialize(outgoing);
+            string encryptedBase64 = AesGcmCryptoService.Encrypt(json, profile.AesKeyBase64);
+
+            var message = new MqttApplicationMessageBuilder()
+                .WithTopic(profile.StateTopic)
+                .WithPayload(Encoding.UTF8.GetBytes(encryptedBase64))
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .WithRetainFlag(true)
+                .Build();
+
+            await _mqttClient.PublishAsync(message, _cts.Token);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[MqttBridge] Failed to publish encrypted state: {ex.Message}");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionEnding -= OnSessionEnding;
+        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+        _gsmtcService.StateChanged -= PublishStateAsync;
+
+        var profile = _profileProvider();
+        if (_mqttClient.IsConnected && profile.IsPaired)
+        {
+            try
+            {
+                await PublishStateAsync(CreateStoppedPayload(profile));
+                await _mqttClient.DisconnectAsync();
+            }
+            catch
+            {
+            }
+        }
+
+        _mqttClient.Dispose();
+        _cts.Dispose();
+    }
+}

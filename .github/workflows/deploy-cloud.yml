@@ -1,0 +1,59 @@
+name: Deploy Cloud App to Oracle Cloud
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "cloud_app/**"
+      - ".github/workflows/deploy-cloud.yml"
+  workflow_dispatch:
+
+jobs:
+  test-and-deploy:
+    name: Verify Pytest & Deploy to OCI ARM VM
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "cloud_app/api/requirements.txt"
+
+      - name: Install FastAPI & Pytest Dependencies
+        working-directory: cloud_app/api
+        run: pip install -r requirements.txt
+
+      - name: Run Cloud Provisioning & Mosquitto ACL Tests
+        working-directory: cloud_app/api
+        run: pytest tests -v
+
+      - name: Deploy via SSH to Oracle Cloud VM
+        if: success()
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.OCI_HOST }}
+          username: ${{ secrets.OCI_USER || 'ubuntu' }}
+          key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.OCI_PORT || 22 }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            REPO_DIR="${HOME}/wavhop"
+            if [ ! -d "${REPO_DIR}/.git" ]; then
+              echo "ERROR: Git repository not found at ${REPO_DIR}. Clone your repo on the VM first." >&2
+              exit 1
+            fi
+            cd "${REPO_DIR}"
+            git fetch origin
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+            chmod +x cloud_app/mosquitto/entrypoint.sh cloud_app/deploy/*.sh
+            cd cloud_app
+            sudo docker compose up -d --build --remove-orphans
+            sudo docker image prune -f

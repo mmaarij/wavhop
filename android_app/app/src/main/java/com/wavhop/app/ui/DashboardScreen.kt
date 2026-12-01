@@ -1,0 +1,518 @@
+package com.wavhop.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wavhop.app.data.DecryptedPcMediaState
+import com.wavhop.app.data.PairedPcProfile
+import com.wavhop.app.ui.theme.WavhopAmberMutedBg
+import com.wavhop.app.ui.theme.WavhopAmberMutedBorder
+import com.wavhop.app.ui.theme.WavhopAmberMutedText
+import com.wavhop.app.ui.theme.WavhopBorderHairline
+import com.wavhop.app.ui.theme.WavhopCarbonBg
+import com.wavhop.app.ui.theme.WavhopDividerHairline
+import com.wavhop.app.ui.theme.WavhopLiveGreen
+import com.wavhop.app.ui.theme.WavhopPanelSurface
+import com.wavhop.app.ui.theme.WavhopTagBg
+import com.wavhop.app.ui.theme.WavhopTagBorder
+import com.wavhop.app.ui.theme.WavhopTagText
+import com.wavhop.app.ui.theme.WavhopTextDim
+import com.wavhop.app.ui.theme.WavhopTextPrimary
+import com.wavhop.app.ui.theme.WavhopTextSecondary
+import com.wavhop.app.ui.theme.WavhopYellowBadgeBg
+import com.wavhop.app.ui.theme.WavhopYellowBadgeBorder
+import com.wavhop.app.ui.theme.WavhopYellowBright
+import com.wavhop.app.ui.theme.WavhopYellowPrimary
+
+@Composable
+fun DashboardScreen(
+    profiles: List<PairedPcProfile>,
+    liveStates: Map<String, DecryptedPcMediaState>,
+    activeDeviceId: String?,
+    mqttConnected: Boolean,
+    onScanQrClicked: () -> Unit,
+    onTogglePcEnabled: (String, Boolean) -> Unit,
+    onUnpairPc: (String) -> Unit,
+    onRequestBatteryExemption: () -> Unit
+) {
+    Scaffold(
+        containerColor = WavhopCarbonBg
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(top = 28.dp, bottom = 36.dp)
+        ) {
+            // Hero Section matching reference screenshot typography & layout
+            item {
+                Text(
+                    text = "See what your PCs are playing",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WavhopTextPrimary,
+                    letterSpacing = (-0.5).sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Device, playback verdict, source app, and master volume. End-to-end encrypted with AES-256-GCM so only your phone can see it.",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = WavhopTextSecondary
+                )
+                Spacer(modifier = Modifier.height(22.dp))
+            }
+
+            // Main Bordered Table Container (matches RECENT QUERIES panel from reference)
+            item {
+                Surface(
+                    color = WavhopPanelSurface,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, WavhopBorderHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Table Header Bar: Wide-tracked uppercase title + Live indicator
+                        TableHeaderBar(
+                            hasEnabledProfiles = profiles.any { it.isEnabled },
+                            connected = mqttConnected
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                        if (profiles.isEmpty()) {
+                            EmptyPairedTableState()
+                        } else {
+                            profiles.forEachIndexed { index, profile ->
+                                PairedPcTableRow(
+                                    profile = profile,
+                                    liveState = liveStates[profile.deviceId],
+                                    isActiveSession = (profile.deviceId == activeDeviceId),
+                                    onToggleEnabled = { enabled -> onTogglePcEnabled(profile.deviceId, enabled) },
+                                    onUnpair = { onUnpairPc(profile.deviceId) }
+                                )
+                                if (index < profiles.lastIndex) {
+                                    HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Action Bar
+            item {
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = onScanQrClicked,
+                        shape = RoundedCornerShape(5.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WavhopYellowPrimary,
+                            contentColor = WavhopCarbonBg
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "PAIR PC (SCAN QR)",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onRequestBatteryExemption,
+                        shape = RoundedCornerShape(5.dp),
+                        border = BorderStroke(1.dp, WavhopBorderHairline),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = WavhopPanelSurface,
+                            contentColor = WavhopTextSecondary
+                        ),
+                        modifier = Modifier.height(42.dp)
+                    ) {
+                        Text(
+                            text = "BATTERY",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableHeaderBar(
+    hasEnabledProfiles: Boolean,
+    connected: Boolean
+) {
+    val (statusLabel, dotColor) = when {
+        !hasEnabledProfiles -> "Standby" to WavhopTextDim
+        connected -> "Live" to WavhopLiveGreen
+        else -> "Connecting" to WavhopYellowBright
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = "PAIRED DEVICES",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 2.2.sp,
+            color = WavhopTextSecondary,
+            modifier = Modifier.weight(1f)
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = statusLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = dotColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun PairedPcTableRow(
+    profile: PairedPcProfile,
+    liveState: DecryptedPcMediaState?,
+    isActiveSession: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onUnpair: () -> Unit
+) {
+    val isPlaying = liveState?.isPlaying == true
+    val isPaused = liveState?.isPaused == true
+    val displayName = liveState?.deviceName?.ifBlank { profile.deviceName } ?: profile.deviceName
+
+    val (verdictLabel, badgeBg, badgeBorder, badgeTextColor) = when {
+        !profile.isEnabled -> Quad("DISABLED", WavhopTagBg, WavhopTagBorder, WavhopTextDim)
+        isPlaying -> Quad("PLAYING", WavhopYellowBadgeBg, WavhopYellowBadgeBorder, WavhopYellowBright)
+        isPaused -> Quad("PAUSED", WavhopAmberMutedBg, WavhopAmberMutedBorder, WavhopAmberMutedText)
+        else -> Quad("STANDBY", WavhopTagBg, WavhopTagBorder, WavhopTagText)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        // Primary Table Line: Icon + Monospace Hostname + Protocol/Vol Tags + Verdict Badge + Actions
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(if (isActiveSession) WavhopYellowBadgeBg else WavhopTagBg)
+                    .border(
+                        1.dp,
+                        if (isActiveSession) WavhopYellowBadgeBorder else WavhopTagBorder,
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Computer,
+                    contentDescription = null,
+                    tint = if (isActiveSession) WavhopYellowBright else WavhopTextSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = displayName,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = WavhopTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MonoTechTag("MQTTS")
+                    MonoTechTag("GCM")
+                    if (liveState != null) {
+                        MonoTechTag(if (liveState.isMuted) "MUTED" else "VOL ${liveState.volumePercent}%")
+                    }
+                    if (isActiveSession) {
+                        MonoTechTag("LOCKSCREEN", highlightYellow = true)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Verdict Badge (mirrors ALLOWED / BLOCKED rectangular monospace badge in reference screenshot)
+            Surface(
+                color = badgeBg,
+                shape = RoundedCornerShape(3.dp),
+                border = BorderStroke(1.dp, badgeBorder)
+            ) {
+                Text(
+                    text = verdictLabel,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeTextColor,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Switch(
+                checked = profile.isEnabled,
+                onCheckedChange = onToggleEnabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = WavhopCarbonBg,
+                    checkedTrackColor = WavhopYellowPrimary,
+                    uncheckedThumbColor = WavhopTextSecondary,
+                    uncheckedTrackColor = WavhopTagBg,
+                    uncheckedBorderColor = WavhopTagBorder
+                )
+            )
+
+            IconButton(
+                onClick = onUnpair,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = "Unpair PC",
+                    tint = WavhopTextDim,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // Expanded Now Playing Track & Album Artwork Sub-Row
+        if (profile.isEnabled && liveState != null && !liveState.isStopped && liveState.title.isNotBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = WavhopCarbonBg,
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, WavhopDividerHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(10.dp)
+                ) {
+                    val artworkBitmap = liveState.artworkBitmap
+                    if (artworkBitmap != null) {
+                        Image(
+                            bitmap = artworkBitmap.asImageBitmap(),
+                            contentDescription = "Album Art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .border(1.dp, WavhopBorderHairline, RoundedCornerShape(4.dp))
+                        )
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(WavhopPanelSurface)
+                                .border(1.dp, WavhopBorderHairline, RoundedCornerShape(4.dp))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = WavhopYellowBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = liveState.title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WavhopTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (liveState.album.isNotBlank()) {
+                                "${liveState.artist} — ${liveState.album}"
+                            } else {
+                                liveState.artist
+                            },
+                            fontSize = 12.sp,
+                            color = WavhopTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = liveState.sourceApp.ifBlank { "Windows" },
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = WavhopTextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "now",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = WavhopTextDim
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonoTechTag(
+    label: String,
+    highlightYellow: Boolean = false
+) {
+    Surface(
+        color = if (highlightYellow) WavhopYellowBadgeBg else WavhopTagBg,
+        shape = RoundedCornerShape(3.dp),
+        border = BorderStroke(1.dp, if (highlightYellow) WavhopYellowBadgeBorder else WavhopTagBorder)
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.5.sp,
+            color = if (highlightYellow) WavhopYellowBright else WavhopTagText,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+        )
+    }
+}
+
+@Composable
+private fun EmptyPairedTableState() {
+    Column(
+        horizontalAlignment = Alignment.Start,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MonoTechTag("ZERO-CONFIG")
+            Spacer(modifier = Modifier.width(6.dp))
+            MonoTechTag("AES-256-GCM", highlightYellow = true)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "No Windows PCs paired yet",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = WavhopTextPrimary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Open Wavhop from your Windows System Tray, click \"PAIR ANDROID PHONE (QR)\", and scan the QR code once. Media playing on your PC will automatically surface on your lock screen.",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = WavhopTextSecondary
+        )
+    }
+}
+
+private data class Quad<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
+)

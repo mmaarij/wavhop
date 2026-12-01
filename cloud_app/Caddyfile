@@ -1,0 +1,24 @@
+{
+    email admin@{$WAVHOP_DOMAIN:wavhop.92-5-138-32.sslip.io}
+}
+
+{$WAVHOP_DOMAIN:wavhop.92-5-138-32.sslip.io} {
+    encode zstd gzip
+
+    # Reverse proxy provisioning and health endpoints to FastAPI
+    handle /api/* {
+        reverse_proxy api:8000 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    handle /health {
+        reverse_proxy api:8000
+    }
+
+    handle {
+        respond "Wavhop E2EE Cloud Relay Active" 200
+    }
+}

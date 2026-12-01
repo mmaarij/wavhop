@@ -1,0 +1,345 @@
+<Window x:Class="Wavhop.Views.TrayStatusWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Wavhop"
+        Width="520"
+        Height="590"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanMinimize"
+        Background="#0A0A0A"
+        Foreground="#F5F5F5"
+        FontFamily="Segoe UI"
+        Closing="OnWindowClosing">
+    <Border Padding="26,22,26,22">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Hero Heading & Subtitle (Matches reference design language) -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,20">
+                <TextBlock Text="Wavhop Media Bridge"
+                           FontSize="22"
+                           FontWeight="Bold"
+                           Foreground="#FAFAFA" />
+                <TextBlock Text="Session, playback state, master volume, and end-to-end encryption. Only your paired devices can decrypt it."
+                           FontSize="13"
+                           Foreground="#888888"
+                           TextWrapping="Wrap"
+                           LineHeight="19"
+                           Margin="0,6,0,0" />
+            </StackPanel>
+
+            <!-- Main Bordered Panel with 1px Hairline Dividers -->
+            <Border Grid.Row="1"
+                    Background="#111111"
+                    BorderBrush="#222222"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Panel Header Bar: WIDE-TRACKED LABEL + Live Indicator -->
+                    <Border Grid.Row="0"
+                            BorderBrush="#1E1E1E"
+                            BorderThickness="0,0,0,1"
+                            Padding="16,11">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="W I N D O W S   N O D E"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       FontFamily="Consolas"
+                                       Foreground="#737373"
+                                       VerticalAlignment="Center" />
+
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Ellipse x:Name="StatusDot"
+                                         Width="7"
+                                         Height="7"
+                                         Fill="#737373"
+                                         Margin="0,0,6,0"
+                                         VerticalAlignment="Center" />
+                                <TextBlock x:Name="StatusBadgeText"
+                                           Text="Unpaired"
+                                           FontSize="12"
+                                           FontWeight="Medium"
+                                           Foreground="#737373"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Row 1: Editable PC Friendly Name + Protocol Tags -->
+                    <Border Grid.Row="1"
+                            BorderBrush="#1E1E1E"
+                            BorderThickness="0,0,0,1"
+                            Padding="16,13">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="D E V I C E   I D E N T I T Y"
+                                           FontSize="10"
+                                           FontFamily="Consolas"
+                                           Foreground="#666666"
+                                           VerticalAlignment="Center" />
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Border Background="#1A1A1A"
+                                            BorderBrush="#262626"
+                                            BorderThickness="1"
+                                            CornerRadius="3"
+                                            Padding="6,2"
+                                            Margin="0,0,6,0">
+                                        <TextBlock Text="MQTTS"
+                                                   FontFamily="Consolas"
+                                                   FontSize="10"
+                                                   Foreground="#888888" />
+                                    </Border>
+                                    <Border Background="#1A1A1A"
+                                            BorderBrush="#262626"
+                                            BorderThickness="1"
+                                            CornerRadius="3"
+                                            Padding="6,2">
+                                        <TextBlock Text="AES-256-GCM"
+                                                   FontFamily="Consolas"
+                                                   FontSize="10"
+                                                   Foreground="#888888" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="DeviceNameTextBox"
+                                         Height="32"
+                                         VerticalContentAlignment="Center"
+                                         Padding="10,0"
+                                         Background="#0A0A0A"
+                                         Foreground="#F5F5F5"
+                                         CaretBrush="#FACC15"
+                                         BorderBrush="#262626"
+                                         BorderThickness="1"
+                                         FontFamily="Consolas"
+                                         FontSize="13" />
+                                <Button Grid.Column="1"
+                                        Content="SAVE"
+                                        Width="68"
+                                        Height="32"
+                                        Margin="8,0,0,0"
+                                        Background="#1C1C1C"
+                                        Foreground="#D4D4D4"
+                                        BorderBrush="#2A2A2A"
+                                        BorderThickness="1"
+                                        FontFamily="Consolas"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand"
+                                        Click="OnSaveDeviceNameClicked" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Row 2: Live Detected Media Session (Artwork + Monospace Badges) -->
+                    <Border Grid.Row="2"
+                            BorderBrush="#1E1E1E"
+                            BorderThickness="0,0,0,1"
+                            Padding="16,14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="A C T I V E   S E S S I O N"
+                                           FontSize="10"
+                                           FontFamily="Consolas"
+                                           Foreground="#666666"
+                                           VerticalAlignment="Center" />
+
+                                <!-- Source App Tag -->
+                                <Border Grid.Column="1"
+                                        Background="#1A1A1A"
+                                        BorderBrush="#262626"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="7,3"
+                                        Margin="0,0,6,0">
+                                    <TextBlock x:Name="SourceAppBadgeText"
+                                               Text="IDLE"
+                                               FontFamily="Consolas"
+                                               FontSize="10.5"
+                                               Foreground="#888888" />
+                                </Border>
+
+                                <!-- Playback Verdict Badge (Warm Yellow when PLAYING) -->
+                                <Border x:Name="PlaybackVerdictBorder"
+                                        Grid.Column="2"
+                                        Background="#1C1912"
+                                        BorderBrush="#332B14"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="8,3">
+                                    <TextBlock x:Name="PlaybackVerdictText"
+                                               Text="STOPPED"
+                                               FontFamily="Consolas"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#A39060" />
+                                </Border>
+                            </Grid>
+
+                            <Grid Grid.Row="1" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="76" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Width="76"
+                                        Height="76"
+                                        CornerRadius="4"
+                                        Background="#0A0A0A"
+                                        BorderBrush="#222222"
+                                        BorderThickness="1"
+                                        ClipToBounds="True">
+                                    <Image x:Name="AlbumArtImage"
+                                           Stretch="UniformToFill" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1"
+                                            Margin="14,0,12,0"
+                                            VerticalAlignment="Center">
+                                    <TextBlock x:Name="NowPlayingTitleText"
+                                               Text="No Active Media"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="#F5F5F5"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="NowPlayingArtistText"
+                                               Text="Play audio or video in any app"
+                                               FontSize="12.5"
+                                               Foreground="#888888"
+                                               Margin="0,4,0,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <!-- Right-aligned Monospace Volume Readout (like latency/time in screenshot) -->
+                                <StackPanel Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Right">
+                                    <TextBlock x:Name="NowPlayingMetaText"
+                                               Text="VOL --%"
+                                               FontFamily="Consolas"
+                                               FontSize="12"
+                                               Foreground="#A3A3A3"
+                                               HorizontalAlignment="Right" />
+                                    <TextBlock Text="now"
+                                               FontFamily="Consolas"
+                                               FontSize="11"
+                                               Foreground="#666666"
+                                               HorizontalAlignment="Right"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Row 3: Pairing & Reset Action Bar -->
+                    <Border Grid.Row="3"
+                            Padding="16,14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="PairPhoneButton"
+                                    Content="PAIR ANDROID PHONE (QR)"
+                                    Height="38"
+                                    Background="#EAB308"
+                                    Foreground="#0A0A0A"
+                                    FontFamily="Consolas"
+                                    FontWeight="Bold"
+                                    FontSize="12.5"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="OnPairPhoneClicked" />
+
+                            <Button x:Name="ResetUnpairButton"
+                                    Grid.Column="1"
+                                    Content="RESET / UNPAIR"
+                                    Width="124"
+                                    Height="38"
+                                    Margin="10,0,0,0"
+                                    Background="#1A1A1A"
+                                    Foreground="#A3A3A3"
+                                    BorderBrush="#2A2A2A"
+                                    BorderThickness="1"
+                                    FontFamily="Consolas"
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Cursor="Hand"
+                                    Click="OnResetUnpairClicked" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Footer: Startup Toggle & Quit -->
+            <Grid Grid.Row="2" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="StartWithWindowsCheckBox"
+                          Content="Launch automatically at Windows sign-in"
+                          Foreground="#888888"
+                          FontSize="12.5"
+                          VerticalAlignment="Center"
+                          Checked="OnStartupToggled"
+                          Unchecked="OnStartupToggled" />
+                <Button Grid.Column="1"
+                        Content="QUIT"
+                        Padding="14,5"
+                        Background="#111111"
+                        Foreground="#888888"
+                        BorderBrush="#222222"
+                        BorderThickness="1"
+                        FontFamily="Consolas"
+                        FontSize="11"
+                        Cursor="Hand"
+                        Click="OnQuitClicked" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

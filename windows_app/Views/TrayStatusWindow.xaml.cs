@@ -1,0 +1,261 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Wavhop.Models;
+using Wavhop.Services;
+
+namespace Wavhop.Views;
+
+public partial class TrayStatusWindow : Window
+{
+    private readonly SecureStorageService _storageService;
+    private readonly ProvisioningClient _provisioningClient;
+    private readonly GsmtcService _gsmtcService;
+    private readonly MqttBridgeService _mqttBridge;
+    private readonly Func<StoredDeviceProfile> _getProfile;
+    private readonly Action<StoredDeviceProfile> _setProfile;
+    private readonly Action _onExplicitExit;
+    private bool _suppressStartupToggleEvent;
+    private string? _lastRenderedArtworkBase64;
+
+    public bool AllowExit { get; set; }
+
+    public TrayStatusWindow(
+        SecureStorageService storageService,
+        ProvisioningClient provisioningClient,
+        GsmtcService gsmtcService,
+        MqttBridgeService mqttBridge,
+        Func<StoredDeviceProfile> getProfile,
+        Action<StoredDeviceProfile> setProfile,
+        Action onExplicitExit)
+    {
+        InitializeComponent();
+
+        _storageService = storageService;
+        _provisioningClient = provisioningClient;
+        _gsmtcService = gsmtcService;
+        _mqttBridge = mqttBridge;
+        _getProfile = getProfile;
+        _setProfile = setProfile;
+        _onExplicitExit = onExplicitExit;
+
+        var profile = _getProfile();
+        DeviceNameTextBox.Text = profile.DeviceName;
+
+        _suppressStartupToggleEvent = true;
+        StartWithWindowsCheckBox.IsChecked = StartupRegistryService.IsStartupEnabled();
+        _suppressStartupToggleEvent = false;
+
+        UpdateConnectionStatusBadge(_mqttBridge.CurrentStatus);
+
+        _mqttBridge.ConnectionStatusChanged += OnConnectionStatusChanged;
+        _gsmtcService.StateChanged += OnMediaStateChangedAsync;
+
+        Loaded += async (_, _) =>
+        {
+            var initial = await _gsmtcService.GetCurrentStateAsync();
+            UpdateMediaCard(initial);
+        };
+    }
+
+    private void OnConnectionStatusChanged(string status)
+    {
+        Dispatcher.InvokeAsync(() => UpdateConnectionStatusBadge(status));
+    }
+
+    private Task OnMediaStateChangedAsync(EncryptedStatePayloadV1 state)
+    {
+        Dispatcher.InvokeAsync(() => UpdateMediaCard(state));
+        return Task.CompletedTask;
+    }
+
+    private void UpdateConnectionStatusBadge(string status)
+    {
+        StatusBadgeText.Text = status == "Connected" ? "Live" : status;
+        var brush = status switch
+        {
+            "Connected" => new SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 197, 94)), // #22C55E emerald live indicator
+            "Connecting..." or "Reconnecting..." => new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21)), // #FACC15 warm yellow
+            _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(115, 115, 115))
+        };
+        StatusBadgeText.Foreground = brush;
+        StatusDot.Fill = brush;
+    }
+
+    private void UpdateMediaCard(EncryptedStatePayloadV1 state)
+    {
+        string volString = state.IsMuted ? "MUTED" : $"VOL {state.VolumePercent}%";
+        NowPlayingMetaText.Text = volString;
+
+        string appLabel = string.IsNullOrWhiteSpace(state.SourceApp) ? "WINDOWS" : state.SourceApp.ToUpperInvariant();
+        SourceAppBadgeText.Text = appLabel;
+
+        string statusUpper = (state.Status ?? "stopped").ToUpperInvariant();
+        PlaybackVerdictText.Text = statusUpper;
+
+        if (statusUpper == "PLAYING")
+        {
+            // Warm yellow badge styling (replaces red badge from reference screenshot)
+            PlaybackVerdictBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
+            PlaybackVerdictBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
+            PlaybackVerdictText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
+        }
+        else if (statusUpper == "PAUSED")
+        {
+            PlaybackVerdictBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 25, 18));
+            PlaybackVerdictBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(51, 43, 20));
+            PlaybackVerdictText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(212, 175, 95));
+        }
+        else
+        {
+            PlaybackVerdictBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
+            PlaybackVerdictBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(38, 38, 38));
+            PlaybackVerdictText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(115, 115, 115));
+        }
+
+        if (state.Status == "stopped" || string.IsNullOrWhiteSpace(state.Title))
+        {
+            NowPlayingTitleText.Text = "No Active Media";
+            NowPlayingArtistText.Text = "Play audio or video in any app";
+            AlbumArtImage.Source = null;
+            _lastRenderedArtworkBase64 = null;
+            return;
+        }
+
+        NowPlayingTitleText.Text = state.Title;
+        NowPlayingArtistText.Text = string.IsNullOrWhiteSpace(state.Album)
+            ? state.Artist
+            : $"{state.Artist} — {state.Album}";
+
+        if (state.ArtworkBase64 != _lastRenderedArtworkBase64)
+        {
+            _lastRenderedArtworkBase64 = state.ArtworkBase64;
+            if (!string.IsNullOrWhiteSpace(state.ArtworkBase64))
+            {
+                try
+                {
+                    byte[] bytes = Convert.FromBase64String(state.ArtworkBase64);
+                    using var ms = new MemoryStream(bytes);
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.StreamSource = ms;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    AlbumArtImage.Source = bmp;
+                }
+                catch
+                {
+                    AlbumArtImage.Source = null;
+                }
+            }
+            else
+            {
+                AlbumArtImage.Source = null;
+            }
+        }
+    }
+
+    private async void OnSaveDeviceNameClicked(object sender, RoutedEventArgs e)
+    {
+        string newName = DeviceNameTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            newName = Environment.MachineName;
+            DeviceNameTextBox.Text = newName;
+        }
+
+        var profile = _getProfile();
+        profile.DeviceName = newName;
+        _storageService.Save(profile);
+        _setProfile(profile);
+
+        await _gsmtcService.BroadcastCurrentStateAsync();
+    }
+
+    public async Task OpenPairPhoneModalAsync()
+    {
+        try
+        {
+            PairPhoneButton.IsEnabled = false;
+            PairPhoneButton.Content = "PROVISIONING CREDENTIALS...";
+
+            var profile = _getProfile();
+            string editedName = DeviceNameTextBox.Text.Trim();
+            if (!string.IsNullOrWhiteSpace(editedName))
+            {
+                profile.DeviceName = editedName;
+            }
+
+            bool wasPaired = profile.IsPaired;
+            profile = await _provisioningClient.ProvisionOrOfflineFallbackAsync(profile);
+            _storageService.Save(profile);
+            _setProfile(profile);
+
+            if (!wasPaired)
+            {
+                await _mqttBridge.ReconnectWithNewProfileAsync();
+            }
+
+            var modal = new QrPairingModal(profile.ToQrPayload())
+            {
+                Owner = IsVisible ? this : null
+            };
+            modal.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                $"Could not generate pairing QR code: {ex.Message}",
+                "Wavhop Pairing Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            PairPhoneButton.IsEnabled = true;
+            PairPhoneButton.Content = "PAIR ANDROID PHONE (QR)";
+        }
+    }
+
+    private async void OnPairPhoneClicked(object sender, RoutedEventArgs e)
+    {
+        await OpenPairPhoneModalAsync();
+    }
+
+    private async void OnResetUnpairClicked(object sender, RoutedEventArgs e)
+    {
+        var current = _getProfile();
+        _storageService.ResetProfile(current.DeviceName, current.ProvisioningApiUrl, current.BrokerUrl);
+        var fresh = _storageService.LoadOrCreateDefault();
+        _setProfile(fresh);
+
+        await _mqttBridge.ReconnectWithNewProfileAsync();
+    }
+
+    private void OnStartupToggled(object sender, RoutedEventArgs e)
+    {
+        if (_suppressStartupToggleEvent)
+            return;
+
+        StartupRegistryService.SetStartupEnabled(StartWithWindowsCheckBox.IsChecked == true);
+    }
+
+    private void OnQuitClicked(object sender, RoutedEventArgs e)
+    {
+        AllowExit = true;
+        _onExplicitExit();
+    }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (!AllowExit)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+    }
+}

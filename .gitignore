@@ -1,0 +1,79 @@
+# ============================================================================
+# Project & Local Specs / SSH Keys
+# ============================================================================
+GEMINI.md
+wavhop-ssh.key
+*.key
+*.pem
+*.ppk
+
+# ============================================================================
+# Local Android SDK
+# ============================================================================
+.android-sdk/
+android-sdk/
+
+# ============================================================================
+# cloud_app/ (Python, FastAPI, Docker, Mosquitto & Environment Secrets)
+# ============================================================================
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+cloud_app/mosquitto/data/
+cloud_app/mosquitto/log/
+cloud_app/mosquitto/certs/
+
+# ============================================================================
+# windows_app/ (.NET 8 / C# / WPF / Visual Studio)
+# ============================================================================
+windows_app/bin/
+windows_app/obj/
+windows_app/publish/
+windows_app/Wavhop.Tests/bin/
+windows_app/Wavhop.Tests/obj/
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.userosscache
+*.suo
+*.dpapi
+
+# ============================================================================
+# android_app/ (Kotlin / Gradle / Android Studio)
+# ============================================================================
+android_app/.gradle/
+android_app/build/
+android_app/app/build/
+android_app/local.properties
+.gradle/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ============================================================================
+# OS & Editor Files
+# ============================================================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~
