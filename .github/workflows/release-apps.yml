@@ -87,7 +87,7 @@ jobs:
           path: android_app/app/build/outputs/apk/debug/Wavhop-android.apk
 
   publish-release:
-    name: Publish GitHub Release (${{ env.RELEASE_TAG }})
+    name: Publish GitHub Release (v1.0.${{ github.run_number }})
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
 
