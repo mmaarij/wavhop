@@ -341,7 +341,6 @@ class MediaBridgeService : Service() {
                 releaseMediaSession(deviceId)
             }
             nm.cancel(MEDIA_NOTIFICATION_ID)
-            nm.notify(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
             return
         }
 
@@ -416,22 +415,16 @@ class MediaBridgeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val enabledCount = PairedPcRepository.profilesFlow.value.count { it.isEnabled }
-        val connected = PairedPcRepository.mqttConnectedFlow.value
-        val statusLine = when {
-            enabledCount == 0 -> "Tap to scan your Windows PC QR code"
-            connected -> "Listening for media on $enabledCount paired PC(s)"
-            else -> "Connecting to cloud relay for $enabledCount paired PC(s)..."
-        }
-
         return NotificationCompat.Builder(this, FGS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_laptop)
             .setContentTitle("wavhop")
-            .setContentText(statusLine)
+            .setContentText("Background relay active (safe to hide this category in settings)")
             .setContentIntent(openAppIntent)
-            .setOngoing(true)
+            .setOngoing(false)
+            .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .build()
     }
 
@@ -734,8 +727,12 @@ class MediaBridgeService : Service() {
         staleCheckJob = serviceScope.launch {
             while (isActive) {
                 delay(30_000L)
-                val decision = arbitrator.evaluate(System.currentTimeMillis())
-                applyArbitrationDecision(decision)
+                if (mediaSessions.isNotEmpty()) {
+                    val decision = arbitrator.evaluate(System.currentTimeMillis())
+                    if (decision.shouldDismissNotification) {
+                        applyArbitrationDecision(decision)
+                    }
+                }
             }
         }
     }
@@ -749,10 +746,6 @@ class MediaBridgeService : Service() {
             }
         }
         PairedPcRepository.setMqttConnected(anyConnected)
-        serviceScope.launch(Dispatchers.Main) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(FGS_NOTIFICATION_ID, buildForegroundStandbyNotification())
-        }
     }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {

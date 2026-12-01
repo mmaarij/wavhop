@@ -72,7 +72,7 @@ public partial class App : System.Windows.Application
         _notifyIcon = new NotifyIcon
         {
             Icon = CreateTrayIcon(),
-            Text = "wavhop - Cross-Device Media Bridge",
+            Text = "wavhop",
             Visible = true,
             ContextMenuStrip = contextMenu
         };
