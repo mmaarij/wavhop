@@ -249,7 +249,7 @@
       }
     } catch {
       if (releaseMeta) {
-        releaseMeta.textContent = "Windows 10/11 x64 & Android 8.0+ \u2022 Free & Self-Hostable";
+        releaseMeta.textContent = "Windows 10/11 x64 & Android 8.0+ \u2022 Free & Open Source";
       }
     }
   }
