@@ -904,7 +904,8 @@ a {
   font-size: 0.78rem;
   color: var(--text-dim);
   display: flex;
-  justify-content: flex-start;
+  justify-content: center;
+  text-align: center;
 }
 
 .footer-credit:hover {
