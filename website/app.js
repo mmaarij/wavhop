@@ -245,7 +245,7 @@
         releaseMeta.textContent = `Latest release: ${tag} \u2022 Windows 10/11 x64 & Android 8.0+`;
       }
       if (downloadSub) {
-        downloadSub.textContent = `Current version ${tag} - compiled and signed automatically via GitHub Actions.`;
+        downloadSub.textContent = `Current version ${tag} - built automatically from public source via GitHub Actions.`;
       }
     } catch {
       if (releaseMeta) {

@@ -313,6 +313,8 @@ curl https://<your-domain>/health
 
 Free code signing for official Windows binaries is provided by **[SignPath.io](https://signpath.io/)**, certificate by **[SignPath Foundation](https://signpath.org/)**.
 
+> **Status:** Our SignPath Foundation application is currently under review; Windows releases published prior to approval are unsigned.
+
 - **Committers, Reviewers & Approvers:** `@mmaarij` (project maintainer, MFA-protected)
 - **Build Pipeline:** All official binaries are built directly from public source via GitHub Actions ([release-apps.yml](.github/workflows/release-apps.yml)).
 - **Privacy Policy:** [https://wavhop.tech/privacy](https://wavhop.tech/privacy)
