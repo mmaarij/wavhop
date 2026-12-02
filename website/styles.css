@@ -897,6 +897,20 @@ a {
   color: var(--text);
 }
 
+.footer-credit {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #181818;
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.footer-credit:hover {
+  color: var(--text-muted);
+}
+
 /* Responsive */
 @media (max-width: 920px) {
   .demo-grid {
@@ -1029,6 +1043,11 @@ a {
   .footer-links {
     justify-content: center;
     gap: 14px 18px;
+  }
+
+  .footer-credit {
+    justify-content: center;
+    text-align: center;
   }
 }
 
