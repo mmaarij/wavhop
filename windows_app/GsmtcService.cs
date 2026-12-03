@@ -5,6 +5,7 @@ using Windows.Graphics.Imaging;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 using Wavhop.Models;
+using Wavhop.Services;
 
 namespace Wavhop;
 
@@ -387,23 +388,8 @@ public sealed class GsmtcService : IDisposable
         }
     }
 
-    private static string FormatSourceAppName(string? aumid)
-    {
-        if (string.IsNullOrWhiteSpace(aumid))
-            return "Windows Media";
-
-        string lower = aumid.ToLowerInvariant();
-        if (lower.Contains("spotify")) return "Spotify";
-        if (lower.Contains("chrome")) return "Google Chrome";
-        if (lower.Contains("msedge") || lower.Contains("edge")) return "Microsoft Edge";
-        if (lower.Contains("firefox") || lower.Contains("mozilla")) return "Firefox";
-        if (lower.Contains("vlc")) return "VLC";
-        if (lower.Contains("zune") || lower.Contains("mediaplayer")) return "Windows Media Player";
-        if (lower.Contains("itunes") || lower.Contains("applemusic")) return "Apple Music";
-
-        string cleaned = Path.GetFileNameWithoutExtension(aumid);
-        return string.IsNullOrWhiteSpace(cleaned) ? aumid : cleaned;
-    }
+    private static string FormatSourceAppName(string? aumid) =>
+        AppDisplayNameResolver.Resolve(aumid);
 
     private static async Task<string?> ExtractThumbnailBase64Async(IRandomAccessStreamReference? thumbnailRef)
     {
