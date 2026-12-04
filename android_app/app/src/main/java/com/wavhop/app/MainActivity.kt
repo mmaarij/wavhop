@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun promptBatteryExemptionOnce() {
+        if (!BuildConfig.USE_DIRECT_BATTERY_EXEMPTION) return
         if (!promptedBatteryOnLaunch && !isBatteryUnrestricted) {
             promptedBatteryOnLaunch = true
             requestBatteryOptimizationExemption(showAlreadyEnabledToast = false)
@@ -208,10 +209,19 @@ class MainActivity : ComponentActivity() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
+                if (BuildConfig.USE_DIRECT_BATTERY_EXEMPTION) {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } else {
+                    Toast.makeText(
+                        this,
+                        "Set wavhop battery usage to Unrestricted for reliable background sync.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    openAppDetailsSettings()
                 }
-                startActivity(intent)
             } else if (showAlreadyEnabledToast) {
                 Toast.makeText(
                     this,

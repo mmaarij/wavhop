@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wavhop.app.BuildConfig
 import com.wavhop.app.data.AndroidAvailableUpdate
 import com.wavhop.app.data.DecryptedPcMediaState
 import com.wavhop.app.data.PairedPcProfile
@@ -134,8 +135,8 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(18.dp))
             }
 
-            // Warm-Yellow Update Banner whenever a newer GitHub Release APK is detected
-            if (availableUpdate != null) {
+            // Warm-Yellow Update Banner whenever a newer GitHub Release APK is detected (GitHub builds only)
+            if (BuildConfig.ENABLE_SELF_UPDATER && availableUpdate != null) {
                 item {
                     Surface(
                         color = WavhopYellowBadgeBg,
@@ -316,57 +317,59 @@ fun DashboardScreen(
                 }
             }
 
-            // Section 3: UPDATES (Dedicated panel, cleanly separated from Background Persistence)
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-                Surface(
-                    color = WavhopPanelSurface,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, WavhopBorderHairline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            Text(
-                                text = "UPDATES",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.8.sp,
-                                color = WavhopTextSecondary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "v$currentVersionName",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
-                                color = WavhopTextDim
+            // Section 3: UPDATES (GitHub Releases builds only; Google Play manages updates automatically)
+            if (BuildConfig.ENABLE_SELF_UPDATER) {
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Surface(
+                        color = WavhopPanelSurface,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, WavhopBorderHairline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = "UPDATES",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.8.sp,
+                                    color = WavhopTextSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "v$currentVersionName",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.5.sp,
+                                    color = WavhopTextDim
+                                )
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                            StatusRow(
+                                title = "App Version",
+                                subtitle = updateStatusMessage ?: "Check GitHub Releases for newer builds",
+                                badgeText = when {
+                                    isCheckingUpdate -> "CHECKING"
+                                    availableUpdate != null -> "UPDATE"
+                                    else -> "CHECK"
+                                },
+                                isReady = (availableUpdate == null),
+                                onClick = {
+                                    if (availableUpdate != null) {
+                                        onDownloadUpdate(availableUpdate)
+                                    } else {
+                                        onCheckForUpdates()
+                                    }
+                                }
                             )
                         }
-                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
-
-                        StatusRow(
-                            title = "App Version",
-                            subtitle = updateStatusMessage ?: "Check GitHub Releases for newer builds",
-                            badgeText = when {
-                                isCheckingUpdate -> "CHECKING"
-                                availableUpdate != null -> "UPDATE"
-                                else -> "CHECK"
-                            },
-                            isReady = (availableUpdate == null),
-                            onClick = {
-                                if (availableUpdate != null) {
-                                    onDownloadUpdate(availableUpdate)
-                                } else {
-                                    onCheckForUpdates()
-                                }
-                            }
-                        )
                     }
                 }
             }

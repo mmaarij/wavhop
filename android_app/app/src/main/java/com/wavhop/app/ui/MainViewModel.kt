@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.wavhop.app.BuildConfig
 import com.wavhop.app.MediaBridgeService
 import com.wavhop.app.data.AndroidAvailableUpdate
 import com.wavhop.app.data.AndroidUpdateChecker
@@ -54,7 +55,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         PairedPcRepository.ensureInitialized(application)
-        checkForUpdates(silent = true)
+        if (BuildConfig.ENABLE_SELF_UPDATER) {
+            checkForUpdates(silent = true)
+        }
     }
 
     val pairedProfiles: StateFlow<List<PairedPcProfile>> = PairedPcRepository.profilesFlow
@@ -118,6 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkForUpdates(silent: Boolean = false) {
+        if (!BuildConfig.ENABLE_SELF_UPDATER) return
         if (_isCheckingUpdate.value) return
         viewModelScope.launch {
             _isCheckingUpdate.value = true
