@@ -44,9 +44,11 @@ public partial class App : System.Windows.Application
             updated => _currentProfile = updated,
             ShutdownApplication);
 
-        bool startMinimized = e.Args.Any(a =>
-            a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
-            a.Equals("--background", StringComparison.OrdinalIgnoreCase));
+        bool startMinimized =
+            e.Args.Any(a =>
+                a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("--background", StringComparison.OrdinalIgnoreCase)) ||
+            StorePackagingService.IsLaunchedByStartupTask();
 
         if (!startMinimized)
         {

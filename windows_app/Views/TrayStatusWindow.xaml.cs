@@ -68,6 +68,12 @@ public partial class TrayStatusWindow : Window
         {
             var initial = await _gsmtcService.GetCurrentStateAsync();
             UpdateMediaCard(initial);
+
+            bool startupEnabled = await StartupRegistryService.IsStartupEnabledAsync();
+            _suppressStartupToggleEvent = true;
+            StartWithWindowsCheckBox.IsChecked = startupEnabled;
+            _suppressStartupToggleEvent = false;
+
             UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
             _ = CheckRelayHealthAsync();
             await CheckForUpdatesSilentlyAsync();
@@ -452,12 +458,45 @@ public partial class TrayStatusWindow : Window
         }
     }
 
-    private void OnStartupToggled(object sender, RoutedEventArgs e)
+    private async void OnStartupToggled(object sender, RoutedEventArgs e)
     {
         if (_suppressStartupToggleEvent)
             return;
 
-        StartupRegistryService.SetStartupEnabled(StartWithWindowsCheckBox.IsChecked == true);
+        bool desired = StartWithWindowsCheckBox.IsChecked == true;
+        var result = await StartupRegistryService.SetStartupEnabledAsync(desired);
+
+        if (desired && result == StartupToggleResult.DisabledByUser)
+        {
+            _suppressStartupToggleEvent = true;
+            StartWithWindowsCheckBox.IsChecked = false;
+            _suppressStartupToggleEvent = false;
+
+            var openSettings = System.Windows.MessageBox.Show(
+                this,
+                "Windows startup for wavhop was previously disabled in Windows Settings or Task Manager. Open Windows Startup Apps settings to re-enable it?",
+                "Start with Windows",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (openSettings == MessageBoxResult.Yes)
+            {
+                StorePackagingService.OpenWindowsStartupSettings();
+            }
+        }
+        else if (desired && result == StartupToggleResult.DisabledByPolicy)
+        {
+            _suppressStartupToggleEvent = true;
+            StartWithWindowsCheckBox.IsChecked = false;
+            _suppressStartupToggleEvent = false;
+
+            System.Windows.MessageBox.Show(
+                this,
+                "Startup apps are currently disabled by your Windows administrator policy.",
+                "Start with Windows",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
     }
 
     public async Task CheckForUpdatesSilentlyAsync()
@@ -468,7 +507,9 @@ public partial class TrayStatusWindow : Window
             if (update != null)
             {
                 _pendingUpdate = update;
-                UpdateButton.Content = $"UPDATE TO {update.TagName.ToUpperInvariant()}";
+                UpdateButton.Content = StorePackagingService.IsRunningAsMsixPackage
+                    ? $"UPDATE IN STORE ({update.TagName.ToUpperInvariant()})"
+                    : $"UPDATE TO {update.TagName.ToUpperInvariant()}";
                 UpdateButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
                 UpdateButton.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
                 UpdateButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
@@ -496,6 +537,13 @@ public partial class TrayStatusWindow : Window
                     return;
                 }
                 _pendingUpdate = found;
+            }
+
+            if (StorePackagingService.IsRunningAsMsixPackage)
+            {
+                UpdateButton.Content = $"UPDATE IN STORE ({_pendingUpdate.TagName.ToUpperInvariant()})";
+                StorePackagingService.OpenStoreProductPage();
+                return;
             }
 
             var targetUpdate = _pendingUpdate;

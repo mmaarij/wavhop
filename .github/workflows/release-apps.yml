@@ -1,4 +1,4 @@
-name: Build & Release wavhop (Windows + Android APK + Play Store)
+name: Build & Release wavhop (Windows + MS Store + Android)
 
 on:
   push:
@@ -75,6 +75,72 @@ jobs:
         with:
           name: wavhop-windows
           path: windows_app/dist/*
+          if-no-files-found: error
+
+  build-windows-msstore:
+    name: Build Microsoft Store Package (MSIX x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish Self-Contained Non-Single-File Payload for MSIX
+        shell: pwsh
+        run: |
+          dotnet publish windows_app/Wavhop.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            -p:IncludeNativeLibrariesForSelfExtract=false `
+            -p:EnableCompressionInSingleFile=false `
+            -p:Version=${{ env.APP_VERSION }} `
+            -p:AssemblyVersion=${{ env.APP_VERSION }}.0 `
+            -p:FileVersion=${{ env.APP_VERSION }}.0 `
+            -o windows_app/msix-stage
+
+      - name: Stage AppxManifest.xml, Assets & Pack MSIX
+        shell: pwsh
+        run: |
+          $msixVersion = "${{ env.APP_VERSION }}.0"
+          $manifest = Get-Content "windows_app/msix/AppxManifest.xml" -Raw
+          $manifest = $manifest -replace 'Version="1\.0\.0\.0"', "Version=`"$msixVersion`""
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Resolve-Path "windows_app/msix-stage") "AppxManifest.xml"),
+            $manifest,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          New-Item -ItemType Directory -Force -Path "windows_app/msix-stage/Assets" | Out-Null
+          Copy-Item "windows_app/msix/Assets/*" "windows_app/msix-stage/Assets/" -Force
+
+          $makeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+
+          if (-not $makeAppx) {
+            throw "Windows SDK makeappx.exe not found on runner."
+          }
+
+          New-Item -ItemType Directory -Force -Path "windows_app/msix-out" | Out-Null
+          $outMsix = "windows_app/msix-out/Wavhop-msstore-x64.msix"
+          & $makeAppx.FullName pack /d "windows_app/msix-stage" /p $outMsix /o
+          if ($LASTEXITCODE -ne 0) {
+            throw "makeappx pack failed with exit code $LASTEXITCODE"
+          }
+          Get-Item $outMsix | Select-Object Name, Length
+
+      - name: Upload Microsoft Store MSIX Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wavhop-windows-msstore
+          path: windows_app/msix-out/Wavhop-msstore-x64.msix
           if-no-files-found: error
 
   build-android-apk:
@@ -250,3 +316,52 @@ jobs:
           track: ${{ vars.PLAY_RELEASE_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
           inAppUpdatePriority: 2
+
+  publish-ms-store:
+    name: Publish to Microsoft Store (MSIX)
+    needs: [build-windows-msstore]
+    runs-on: windows-latest
+
+    steps:
+      - name: Check Microsoft Store API Secrets
+        id: check-msstore
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          if ($env:TENANT_ID -and $env:SELLER_ID -and $env:CLIENT_ID -and $env:CLIENT_SECRET) {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "Skipping Microsoft Store upload: MSSTORE_* secrets are not configured yet."
+          }
+
+      - name: Download Microsoft Store MSIX
+        if: steps.check-msstore.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: wavhop-windows-msstore
+          path: msstore-assets
+
+      - name: Setup Microsoft Store Developer CLI
+        if: steps.check-msstore.outputs.enabled == 'true'
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Configure MSStore CLI Credentials
+        if: steps.check-msstore.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          msstore reconfigure `
+            --tenantId "${{ secrets.MSSTORE_TENANT_ID }}" `
+            --sellerId "${{ secrets.MSSTORE_SELLER_ID }}" `
+            --clientId "${{ secrets.MSSTORE_CLIENT_ID }}" `
+            --clientSecret "${{ secrets.MSSTORE_CLIENT_SECRET }}"
+
+      - name: Publish MSIX to Microsoft Store
+        if: steps.check-msstore.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          msstore publish "msstore-assets/Wavhop-msstore-x64.msix" --appId 9NDJK790N1DQ
