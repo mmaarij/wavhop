@@ -78,8 +78,8 @@ wavhop/
 │   ├── app.js                          # Live demo controller, GitHub Releases fetcher & relay health check
 │   ├── CNAME                           # Custom domain configuration (wavhop.tech)
 │   ├── robots.txt / sitemap.xml        # Search engine crawl & indexing files
-│   ├── site.webmanifest / favicon.ico
-│   └── assets/                         # Logo SVGs, apple-touch-icon.png & 1200x630 og-image.png
+│   ├── favicon.ico / favicon-96x96.png / favicon.svg / apple-touch-icon.png
+│   └── assets/                         # Logo SVGs & 1200x630 og-image.png
 ├── cloud_app/                          # Dockerized Mosquitto 2.x + Dynamic Security, FastAPI provisioner, Caddy TLS
 │   ├── docker-compose.yml
 │   ├── .env.example
