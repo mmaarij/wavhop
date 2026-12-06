@@ -874,9 +874,8 @@ a {
 
 .download-actions .btn {
   width: 100%;
-  min-height: 46px;
-  padding-left: 14px;
-  padding-right: 14px;
+  height: 48px;
+  padding: 0 14px;
 }
 
 .store-badge-link {
@@ -884,18 +883,21 @@ a {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 46px;
+  height: 48px;
   line-height: 0;
-  background: #fdfdfd;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #202020;
+  border: 1px solid var(--border-hover);
   border-radius: var(--radius-sm);
   overflow: hidden;
-  transition: transform 0.12s ease, opacity 0.2s;
+  transition: transform 0.12s ease, border-color 0.2s;
 }
 
 .store-badge-link:hover {
-  transform: translateY(-1px);
-  opacity: 0.94;
+  border-color: #4a4a4a;
+}
+
+.store-badge-link:active {
+  transform: translateY(1px);
 }
 
 .store-badge-link img {
@@ -926,7 +928,7 @@ a {
   width: 100%;
   max-width: 460px;
   background: #111111;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-hover);
   border-radius: 16px;
   padding: 24px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
@@ -972,8 +974,8 @@ a {
 
 .dl-modal-close:hover {
   color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--surface-2);
+  border-color: var(--border-hover);
+  background: var(--surface-elevated);
 }
 
 .dl-modal-options {
@@ -1033,7 +1035,9 @@ a {
 .dl-option-row .btn,
 .dl-option-row .store-badge-link {
   width: 100%;
-  min-height: 46px;
+  height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .signing-notice {
