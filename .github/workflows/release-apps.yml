@@ -67,10 +67,9 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path "windows_app/dist" | Out-Null
           Copy-Item "windows_app/installer-out/Wavhop-Setup-win-x64.exe" "windows_app/dist/Wavhop-Setup-win-x64.exe"
-          Copy-Item "windows_app/release-out/Wavhop.exe" "windows_app/dist/Wavhop-win-x64.exe"
           Get-ChildItem "windows_app/dist"
 
-      - name: Upload Windows Installer & Portable Artifacts
+      - name: Upload Windows Installer Artifact
         uses: actions/upload-artifact@v4
         with:
           name: wavhop-windows
@@ -278,7 +277,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             release-assets/Wavhop-Setup-win-x64.exe
-            release-assets/Wavhop-win-x64.exe
             release-assets/Wavhop-android.apk
 
   publish-play-store:

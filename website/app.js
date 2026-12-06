@@ -206,15 +206,61 @@
 
   renderDemo();
 
-  // Fetch latest GitHub Release to populate 1-click direct download buttons
+  // Download picker modal for Hero buttons
+  const dlModal = document.getElementById("download-modal");
+  const dlModalClose = document.getElementById("dl-modal-close");
+  const dlModalKicker = document.getElementById("dl-modal-kicker");
+  const dlModalTitle = document.getElementById("dl-modal-title");
+  const dlModalWindows = document.getElementById("dl-modal-windows");
+  const dlModalAndroid = document.getElementById("dl-modal-android");
+
+  function openDownloadModal(platform) {
+    if (!dlModal) return;
+    const isWindows = platform !== "android";
+    if (dlModalKicker) {
+      dlModalKicker.textContent = isWindows ? "Windows 10 / 11 x64" : "Android 8.0+";
+    }
+    if (dlModalTitle) {
+      dlModalTitle.textContent = isWindows
+        ? "Download wavhop for Windows"
+        : "Download wavhop for Android";
+    }
+    if (dlModalWindows) dlModalWindows.hidden = !isWindows;
+    if (dlModalAndroid) dlModalAndroid.hidden = isWindows;
+    dlModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    dlModalClose?.focus();
+  }
+
+  function closeDownloadModal() {
+    if (!dlModal || dlModal.hidden) return;
+    dlModal.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  document.querySelectorAll("[data-download-modal]").forEach((trigger) => {
+    trigger.addEventListener("click", (e) => {
+      e.preventDefault();
+      openDownloadModal(trigger.getAttribute("data-download-modal"));
+    });
+  });
+
+  dlModalClose?.addEventListener("click", closeDownloadModal);
+  dlModal?.addEventListener("click", (e) => {
+    if (e.target === dlModal) closeDownloadModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeDownloadModal();
+  });
+
+  // Fetch latest GitHub Release to populate direct download buttons
   async function loadLatestRelease() {
     const releaseMeta = document.getElementById("release-meta");
     const downloadSub = document.getElementById("download-version-sub");
-    const heroWin = document.getElementById("hero-win-btn");
-    const heroAnd = document.getElementById("hero-and-btn");
     const dlWinSetup = document.getElementById("dl-win-setup");
-    const dlWinPortable = document.getElementById("dl-win-portable");
     const dlAndroidApk = document.getElementById("dl-android-apk");
+    const modalWinSetup = document.getElementById("modal-win-setup");
+    const modalAndroidApk = document.getElementById("modal-android-apk");
 
     try {
       const res = await fetch("https://api.github.com/repos/mmaarij/wavhop/releases/latest", {
@@ -226,20 +272,20 @@
       const assets = Array.isArray(data.assets) ? data.assets : [];
 
       const setupAsset = assets.find((a) => /setup.*\.exe$/i.test(a.name));
-      const portableAsset = assets.find((a) => /\.exe$/i.test(a.name) && !/setup/i.test(a.name));
       const apkAsset = assets.find((a) => /\.apk$/i.test(a.name));
 
-      if (setupAsset && dlWinSetup) {
-        dlWinSetup.href = setupAsset.browser_download_url;
-        if (heroWin) heroWin.href = setupAsset.browser_download_url;
+      if (setupAsset) {
+        if (dlWinSetup) dlWinSetup.href = setupAsset.browser_download_url;
+        if (modalWinSetup) modalWinSetup.href = setupAsset.browser_download_url;
       }
-      if (portableAsset && dlWinPortable) {
-        dlWinPortable.href = portableAsset.browser_download_url;
+      if (apkAsset) {
+        if (dlAndroidApk) dlAndroidApk.href = apkAsset.browser_download_url;
+        if (modalAndroidApk) modalAndroidApk.href = apkAsset.browser_download_url;
       }
-      if (apkAsset && dlAndroidApk) {
-        dlAndroidApk.href = apkAsset.browser_download_url;
-        if (heroAnd) heroAnd.href = apkAsset.browser_download_url;
-      }
+
+      document.querySelectorAll(".js-release-tag").forEach((el) => {
+        el.textContent = tag;
+      });
 
       if (releaseMeta) {
         releaseMeta.textContent = `Latest release: ${tag} \u2022 Windows 10/11 x64 & Android 8.0+`;

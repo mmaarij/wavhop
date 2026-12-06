@@ -135,13 +135,13 @@
             Android lock screen, quick settings, smartwatch, and physical volume buttons - over any Wi-Fi or mobile data connection.
           </p>
           <div class="hero-ctas">
-            <a id="hero-win-btn" class="btn btn-primary" href="#download">
+            <a id="hero-win-btn" class="btn btn-primary" href="#download" data-download-modal="windows">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M3 5.55L10.35 4.5v7.1H3V5.55zm0 12.9l7.35 1.05v-7H3v5.95zm8.25 1.18L21 21v-8.5h-9.75v7.13zm0-15.26v7.23H21V3l-9.75 1.37z" />
               </svg>
               Download for Windows
             </a>
-            <a id="hero-and-btn" class="btn btn-outline-accent" href="#download">
+            <a id="hero-and-btn" class="btn btn-outline-accent" href="#download" data-download-modal="android">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 00-.83.22l-1.88 3.24a11.463 11.463 0 00-8.94 0L5.65 5.67a.643.643 0 00-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 001 18h22a10.78 10.78 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z" />
               </svg>
@@ -467,8 +467,8 @@
                 Lightweight system-tray daemon hooking into Windows System Media Transport Controls (SMTC) and Core Audio master volume.
               </p>
               <ul class="download-notes">
-                <li>&bull; Per-user installer - no administrator/UAC prompt needed</li>
-                <li>&bull; Optional start-on-login &amp; 1-click in-app auto-updater</li>
+                <li>&bull; Install via Microsoft Store (Microsoft-signed) or standalone .exe installer</li>
+                <li>&bull; Optional start-on-login &amp; automatic / 1-click updates</li>
                 <li>&bull; Clean uninstall removes all shortcuts and local keys</li>
               </ul>
             </div>
@@ -481,11 +481,16 @@
                 Download Installer (.exe)
               </a>
               <a
-                id="dl-win-portable"
-                class="btn"
-                href="https://github.com/mmaarij/wavhop/releases/latest"
+                class="store-badge-link"
+                href="https://get.microsoft.com/installer/download/9NDJK790N1DQ?referrer=appbadge"
+                target="_self"
+                aria-label="Download wavhop from the Microsoft Store"
               >
-                Portable (.exe)
+                <img
+                  src="https://get.microsoft.com/images/en-us%20light.svg"
+                  alt="Download from Microsoft Store"
+                  width="200"
+                />
               </a>
             </div>
           </div>
@@ -582,6 +587,97 @@
       </a>
     </div>
   </footer>
+
+  <!-- Download Picker Modal -->
+  <div id="download-modal" class="dl-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="dl-modal-title">
+    <div class="dl-modal-card">
+      <div class="dl-modal-head">
+        <div>
+          <div id="dl-modal-kicker" class="dl-modal-kicker">Windows 10 / 11 x64</div>
+          <h3 id="dl-modal-title">Download wavhop for Windows</h3>
+        </div>
+        <button id="dl-modal-close" class="dl-modal-close" type="button" aria-label="Close download options">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Windows Options -->
+      <div id="dl-modal-windows" class="dl-modal-options">
+        <div class="dl-option-row">
+          <div class="dl-option-meta">
+            <div class="dl-option-title">
+              Microsoft Store <span class="dl-option-pill dl-option-pill-accent">Recommended</span>
+            </div>
+            <p>Microsoft-signed MSIX package with automatic Store updates and clean uninstall.</p>
+          </div>
+          <a
+            class="store-badge-link"
+            href="https://get.microsoft.com/installer/download/9NDJK790N1DQ?referrer=appbadge"
+            target="_self"
+            aria-label="Download wavhop from the Microsoft Store"
+          >
+            <img
+              src="https://get.microsoft.com/images/en-us%20light.svg"
+              alt="Download from Microsoft Store"
+              width="200"
+            />
+          </a>
+        </div>
+
+        <div class="dl-option-row">
+          <div class="dl-option-meta">
+            <div class="dl-option-title">
+              Standalone Installer (.exe) <span class="dl-option-pill js-release-tag">Latest</span>
+            </div>
+            <p>Per-user setup from GitHub Releases - no admin prompt needed, with 1-click in-app updates.</p>
+          </div>
+          <a
+            id="modal-win-setup"
+            class="btn btn-primary"
+            href="https://github.com/mmaarij/wavhop/releases/latest"
+          >
+            Download Installer (.exe)
+          </a>
+        </div>
+      </div>
+
+      <!-- Android Options -->
+      <div id="dl-modal-android" class="dl-modal-options" hidden>
+        <div class="dl-option-row">
+          <div class="dl-option-meta">
+            <div class="dl-option-title">
+              Signed Release APK <span class="dl-option-pill dl-option-pill-accent js-release-tag">Latest</span>
+            </div>
+            <p>Direct install from GitHub Releases for Android 8.0+ phones and tablets.</p>
+          </div>
+          <a
+            id="modal-android-apk"
+            class="btn btn-primary"
+            href="https://github.com/mmaarij/wavhop/releases/latest"
+          >
+            Download APK
+          </a>
+        </div>
+
+        <div class="dl-option-row">
+          <div class="dl-option-meta">
+            <div class="dl-option-title">GitHub Releases</div>
+            <p>Browse release notes, changelogs, and older builds on GitHub.</p>
+          </div>
+          <a
+            class="btn"
+            href="https://github.com/mmaarij/wavhop/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View All Releases
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
   <!-- 100% privacy-first analytics -->

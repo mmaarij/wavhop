@@ -42,8 +42,8 @@
 Pre-built binaries for Windows and Android are published automatically on the **[GitHub Releases](https://github.com/mmaarij/wavhop/releases/latest)** page.
 
 ### 1. Install on Windows (Windows 10 / 11 x64)
-1. Download **`Wavhop-Setup-win-x64.exe`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest) *(or grab `Wavhop-win-x64.exe` if you prefer a portable standalone binary)*.
-2. Run the installer (no administrator/UAC prompt required - installs per-user to `%LOCALAPPDATA%\Programs\wavhop` with optional Windows sign-in auto-start).
+1. Install from the **[Microsoft Store](https://get.microsoft.com/installer/download/9NDJK790N1DQ?referrer=appbadge)** *(recommended - Microsoft-signed with automatic updates)* or download **`Wavhop-Setup-win-x64.exe`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest).
+2. If using the standalone installer, run `Wavhop-Setup-win-x64.exe` (no administrator/UAC prompt required - installs per-user to `%LOCALAPPDATA%\Programs\wavhop` with optional Windows sign-in auto-start).
 3. wavhop runs quietly in your **System Tray**. Open it to customize your PC's friendly name, check paired Android devices, or click **`CHECK UPDATES`** whenever a newer release is available.
 4. *(Uninstalling via Windows **Settings → Apps → Installed Apps** cleanly removes the executable, Start Menu shortcut, auto-start registry entry, and all stored DPAPI credentials.)*
 
@@ -66,7 +66,7 @@ wavhop/
 │   └── workflows/
 │       ├── deploy-cloud.yml            # GitHub Actions CI/CD: runs pytest & auto-deploys cloud_app to OCI VM
 │       ├── deploy-pages.yml            # GitHub Actions Pages: deploys website/ to wavhop.tech
-│       └── release-apps.yml            # GitHub Actions Release: builds & publishes Windows installer/portable & Android APK
+│       └── release-apps.yml            # GitHub Actions Release: publishes Windows installer, MS Store MSIX & Android APK/Play AAB
 ├── LICENSE                             # GNU Affero General Public License v3.0 (AGPL-3.0)
 ├── README.md                           # Full project documentation & deployment guide
 ├── assets/                             # Brand SVG/ICO artwork and social banner assets
@@ -304,7 +304,7 @@ curl https://<your-domain>/health
   - `OCI_HOST`: `<your-oci-public-ip>`
   - `OCI_USER`: `ubuntu`
   - `OCI_SSH_PRIVATE_KEY`: Contents of your SSH private key file
-- **Windows & Android Auto-Releases ([release-apps.yml](.github/workflows/release-apps.yml)):** Every push to `main` touching `windows_app/**`, `android_app/**`, or `assets/**` automatically increments the version (`v1.0.<run_number>`), runs xUnit and JUnit tests, builds `Wavhop-Setup-win-x64.exe`, `Wavhop-win-x64.exe`, and signed `Wavhop-android.apk`, and publishes a GitHub Release. Both apps include built-in GitHub Releases update checkers ([UpdateCheckerService.cs](windows_app/Services/UpdateCheckerService.cs) and [AndroidUpdateChecker.kt](android_app/app/src/main/java/com/wavhop/app/data/AndroidUpdateChecker.kt)).
+- **Windows & Android Auto-Releases ([release-apps.yml](.github/workflows/release-apps.yml)):** Every push to `main` touching `windows_app/**`, `android_app/**`, or `assets/**` automatically increments the version (`v1.0.<run_number>`), runs xUnit and JUnit tests, builds `Wavhop-Setup-win-x64.exe` and signed `Wavhop-android.apk` for GitHub Releases, and automatically publishes updates to the Microsoft Store (MSIX) and Google Play (AAB). Both apps include built-in update checkers ([UpdateCheckerService.cs](windows_app/Services/UpdateCheckerService.cs) and [AndroidUpdateChecker.kt](android_app/app/src/main/java/com/wavhop/app/data/AndroidUpdateChecker.kt)).
 - **Website Auto-Deploy ([deploy-pages.yml](.github/workflows/deploy-pages.yml)):** Every push to `main` touching `website/**` deploys the static landing page automatically to GitHub Pages.
 
 ---
