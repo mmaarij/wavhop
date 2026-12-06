@@ -198,6 +198,7 @@ fun DashboardScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         TableHeaderBar(
+                            hasPairedProfiles = profiles.isNotEmpty(),
                             hasEnabledProfiles = profiles.any { it.isEnabled },
                             connected = mqttConnected
                         )
@@ -439,11 +440,13 @@ private fun StatusRow(
 
 @Composable
 private fun TableHeaderBar(
+    hasPairedProfiles: Boolean,
     hasEnabledProfiles: Boolean,
     connected: Boolean
 ) {
     val (statusLabel, dotColor) = when {
-        !hasEnabledProfiles -> "Standby" to WavhopTextDim
+        !hasPairedProfiles -> "Standby" to WavhopTextDim
+        !hasEnabledProfiles -> "Sleeping" to WavhopTextDim
         connected -> "Live" to WavhopLiveGreen
         else -> "Connecting" to WavhopYellowBright
     }

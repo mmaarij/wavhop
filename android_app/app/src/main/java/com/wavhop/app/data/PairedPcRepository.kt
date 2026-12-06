@@ -60,6 +60,10 @@ object PairedPcRepository {
         return _profilesFlow.value
     }
 
+    fun hasEnabledProfiles(context: Context): Boolean {
+        return getProfiles(context).any { it.isEnabled }
+    }
+
     @Synchronized
     fun getOrCreateClientId(context: Context): String {
         ensureInitialized(context)
@@ -115,6 +119,17 @@ object PairedPcRepository {
         if (!enabled) {
             removeLiveState(deviceId)
         }
+    }
+
+    @Synchronized
+    fun disableAllProfiles(context: Context) {
+        ensureInitialized(context)
+        val updated = _profilesFlow.value.map { it.copy(isEnabled = false) }
+        saveProfilesToPrefs(updated)
+        _profilesFlow.value = updated
+        _liveStatesFlow.value = emptyMap()
+        _activeDeviceIdFlow.value = null
+        _mqttConnectedFlow.value = false
     }
 
     @Synchronized

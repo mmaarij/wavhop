@@ -12,6 +12,7 @@ import com.wavhop.app.data.AndroidUpdateChecker
 import com.wavhop.app.data.DecryptedPcMediaState
 import com.wavhop.app.data.PairedPcProfile
 import com.wavhop.app.data.PairedPcRepository
+import com.wavhop.app.service.KeepAliveWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,26 +158,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun unpairPc(deviceId: String) {
-        try {
-            val ctx = getApplication<Application>()
-            if (MediaBridgeService.isServiceRunning) {
+        val ctx = getApplication<Application>()
+        val isProfileEnabled = pairedProfiles.value.any { it.deviceId == deviceId && it.isEnabled }
+        if (MediaBridgeService.isServiceRunning && isProfileEnabled) {
+            try {
                 val intent = Intent(ctx, MediaBridgeService::class.java).apply {
                     action = MediaBridgeService.ACTION_UNPAIR_PC
                     putExtra(MediaBridgeService.EXTRA_DEVICE_ID, deviceId)
                 }
                 ContextCompat.startForegroundService(ctx, intent)
                 return
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
-        val ctx = getApplication<Application>()
         PairedPcRepository.deleteProfile(ctx, deviceId)
         notifyServiceToRefresh()
     }
 
     fun notifyServiceToRefresh() {
+        val ctx = getApplication<Application>()
+        if (!PairedPcRepository.hasEnabledProfiles(ctx)) {
+            KeepAliveWorker.cancel(ctx)
+            // If MediaBridgeService is currently running, its profilesFlow collector
+            // will immediately disconnect MQTT, release wake locks, and call stopSelf().
+            return
+        }
+
         try {
-            val ctx = getApplication<Application>()
+            KeepAliveWorker.schedule(ctx)
             val intent = Intent(ctx, MediaBridgeService::class.java).apply {
                 action = MediaBridgeService.ACTION_REFRESH_PROFILES
             }

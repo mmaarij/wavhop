@@ -28,12 +28,14 @@ class BootReceiver : BroadcastReceiver() {
             }
 
             try {
-                KeepAliveWorker.schedule(context)
                 val profiles = PairedPcRepository.getProfiles(context)
                 if (profiles.any { it.isEnabled }) {
                     Log.i("BootReceiver", "System event ($action) received with enabled PCs. Starting MediaBridgeService...")
+                    KeepAliveWorker.schedule(context)
                     val serviceIntent = Intent(context, MediaBridgeService::class.java)
                     ContextCompat.startForegroundService(context, serviceIntent)
+                } else {
+                    KeepAliveWorker.cancel(context)
                 }
             } catch (e: Exception) {
                 Log.e("BootReceiver", "Failed to start MediaBridgeService on $action", e)

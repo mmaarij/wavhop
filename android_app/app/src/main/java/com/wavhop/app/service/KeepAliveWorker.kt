@@ -52,6 +52,15 @@ class KeepAliveWorker(
                 Log.w(TAG, "Could not schedule KeepAliveWorker", e)
             }
         }
+
+        fun cancel(context: Context) {
+            try {
+                WorkManager.getInstance(context.applicationContext)
+                    .cancelUniqueWork(UNIQUE_WORK_NAME)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not cancel KeepAliveWorker", e)
+            }
+        }
     }
 
     override fun doWork(): Result {
@@ -63,6 +72,7 @@ class KeepAliveWorker(
 
             val enabledProfiles = PairedPcRepository.getProfiles(applicationContext).filter { it.isEnabled }
             if (enabledProfiles.isEmpty()) {
+                cancel(applicationContext)
                 return Result.success()
             }
 

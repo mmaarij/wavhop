@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -71,15 +72,20 @@ class MediaBridgeService : Service() {
 
         const val ACTION_REFRESH_PROFILES = "com.wavhop.app.ACTION_REFRESH_PROFILES"
         const val ACTION_UNPAIR_PC = "com.wavhop.app.ACTION_UNPAIR_PC"
+        const val ACTION_DISABLE_ALL_AND_STOP = "com.wavhop.app.ACTION_DISABLE_ALL_AND_STOP"
         const val EXTRA_DEVICE_ID = "extra_device_id"
         private const val ACTION_PLAY = "com.wavhop.app.ACTION_PLAY"
         private const val ACTION_PAUSE = "com.wavhop.app.ACTION_PAUSE"
         private const val ACTION_NEXT = "com.wavhop.app.ACTION_NEXT"
         private const val ACTION_PREV = "com.wavhop.app.ACTION_PREV"
+        private const val REQUEST_CODE_DISABLE_ALL_AND_STOP = 20
+        private const val REQUEST_CODE_HIDE_STANDBY_NOTIFICATION = 21
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var isShuttingDown: Boolean = false
 
     private val mediaSessions = ConcurrentHashMap<String, MediaSessionCompat>()
     private val volumeProviders = ConcurrentHashMap<String, VolumeProviderCompat>()
@@ -93,9 +99,8 @@ class MediaBridgeService : Service() {
     override fun onCreate() {
         super.onCreate()
         isServiceRunning = true
+        isShuttingDown = false
         PairedPcRepository.ensureInitialized(applicationContext)
-        KeepAliveWorker.schedule(applicationContext)
-        acquireWakeLock()
         createNotificationChannels()
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
@@ -123,6 +128,12 @@ class MediaBridgeService : Service() {
             ?: PairedPcRepository.activeDeviceIdFlow.value
 
         when (intent?.action) {
+            ACTION_DISABLE_ALL_AND_STOP -> {
+                Log.i(TAG, "User tapped notification stop action. Disabling all paired PCs and stopping service.")
+                PairedPcRepository.disableAllProfiles(applicationContext)
+                stopServiceCleanly()
+                return START_NOT_STICKY
+            }
             ACTION_REFRESH_PROFILES -> {
                 syncMqttConnections(PairedPcRepository.getProfiles(applicationContext))
             }
@@ -137,7 +148,11 @@ class MediaBridgeService : Service() {
             ACTION_NEXT -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "next")) }
             ACTION_PREV -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "previous")) }
         }
-        return START_STICKY
+        return if (isShuttingDown || !PairedPcRepository.hasEnabledProfiles(applicationContext)) {
+            START_NOT_STICKY
+        } else {
+            START_STICKY
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -172,6 +187,7 @@ class MediaBridgeService : Service() {
 
     private fun acquireWakeLock() {
         try {
+            if (wakeLock?.isHeld == true) return
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Wavhop::MqttBridgeWakeLock").apply {
                 setReferenceCounted(false)
@@ -179,6 +195,15 @@ class MediaBridgeService : Service() {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Could not acquire wake lock", e)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let {
+                if (it.isHeld) it.release()
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -415,11 +440,53 @@ class MediaBridgeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val disableAllIntent = Intent(this, MediaBridgeService::class.java)
+            .setAction(ACTION_DISABLE_ALL_AND_STOP)
+        val disableAllPendingIntent = PendingIntent.getService(
+            this,
+            REQUEST_CODE_DISABLE_ALL_AND_STOP,
+            disableAllIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val hideNoticeIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, FGS_CHANNEL_ID)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        val hideNoticePendingIntent = PendingIntent.getActivity(
+            this,
+            REQUEST_CODE_HIDE_STANDBY_NOTIFICATION,
+            hideNoticeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val expandedDescription =
+            "Keeping your paired PCs connected. Safe to hide this notice forever without affecting wavhop. Tapping \"Disconnect all & stop\" toggles off all PCs in the app and stops the background service until you turn one back on."
+
         return NotificationCompat.Builder(this, FGS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_laptop)
             .setContentTitle("wavhop")
-            .setContentText("Background relay active (safe to hide this category in settings)")
+            .setContentText("Background relay active (safe to hide · expand for options)")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedDescription))
             .setContentIntent(openAppIntent)
+            .addAction(
+                android.R.drawable.ic_lock_power_off,
+                "Disconnect all & stop",
+                disableAllPendingIntent
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Hide notice",
+                hideNoticePendingIntent
+            )
             .setOngoing(false)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -469,7 +536,18 @@ class MediaBridgeService : Service() {
     }
 
     private fun syncMqttConnections(allProfiles: List<PairedPcProfile>) {
+        if (isShuttingDown) return
+
         val enabledProfiles = allProfiles.filter { it.isEnabled }
+        if (enabledProfiles.isEmpty()) {
+            Log.i(TAG, "No enabled paired PCs remaining. Closing background connections and stopping service.")
+            stopServiceCleanly()
+            return
+        }
+
+        KeepAliveWorker.schedule(applicationContext)
+        acquireWakeLock()
+
         val enabledIds = enabledProfiles.map { it.deviceId }.toSet()
 
         val removedIds = mqttClients.keys.filter { it !in enabledIds }
@@ -504,7 +582,55 @@ class MediaBridgeService : Service() {
         updateOverallConnectionIndicator()
     }
 
+    private fun stopServiceCleanly() {
+        if (isShuttingDown) return
+        isShuttingDown = true
+        isServiceRunning = false
+
+        KeepAliveWorker.cancel(applicationContext)
+        unregisterNetworkCallback()
+        staleCheckJob?.cancel()
+        mqttJobs.values.forEach { it.cancel() }
+        mqttJobs.clear()
+
+        val clientsToClose = mqttClients.values.toList()
+        mqttClients.clear()
+        if (clientsToClose.isNotEmpty()) {
+            CoroutineScope(Dispatchers.IO).launch {
+                for (client in clientsToClose) {
+                    try {
+                        client.disconnectForcibly(500L, 500L)
+                        client.close()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+
+        for (deviceId in mediaSessions.keys.toList()) {
+            releaseMediaSession(deviceId)
+        }
+        volumeProviders.clear()
+        artworkCache.clear()
+        PairedPcRepository.setActiveDeviceId(null)
+        PairedPcRepository.setMqttConnected(false)
+
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(MEDIA_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
+
+        releaseWakeLock()
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+        }
+        stopSelf()
+    }
+
     private fun connectProfileWithBackoff(profile: PairedPcProfile) {
+        if (isShuttingDown) return
         mqttJobs.remove(profile.deviceId)?.cancel()
         val job = serviceScope.launch(Dispatchers.IO) {
             var attempt = 0
@@ -559,6 +685,7 @@ class MediaBridgeService : Service() {
     private fun createCallbackForProfile(profile: PairedPcProfile): MqttCallbackExtended {
         return object : MqttCallbackExtended {
             override fun connectComplete(reconnect: Boolean, serverURI: String?) {
+                if (isShuttingDown) return
                 updateOverallConnectionIndicator()
                 serviceScope.launch(Dispatchers.IO) {
                     try {
@@ -574,6 +701,7 @@ class MediaBridgeService : Service() {
             }
 
             override fun connectionLost(cause: Throwable?) {
+                if (isShuttingDown) return
                 Log.w(TAG, "Connection lost for PC '${profile.deviceName}': ${cause?.message}")
                 updateOverallConnectionIndicator()
                 connectProfileWithBackoff(profile)
@@ -750,6 +878,7 @@ class MediaBridgeService : Service() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            if (isShuttingDown) return
             syncMqttConnections(PairedPcRepository.profilesFlow.value)
         }
     }
@@ -776,6 +905,7 @@ class MediaBridgeService : Service() {
 
     override fun onDestroy() {
         isServiceRunning = false
+        isShuttingDown = true
         unregisterNetworkCallback()
         staleCheckJob?.cancel()
         mqttJobs.values.forEach { it.cancel() }
@@ -800,11 +930,10 @@ class MediaBridgeService : Service() {
         mediaSessions.clear()
         volumeProviders.clear()
         artworkCache.clear()
+        PairedPcRepository.setMqttConnected(false)
         serviceScope.cancel()
 
-        wakeLock?.let {
-            if (it.isHeld) it.release()
-        }
+        releaseWakeLock()
         super.onDestroy()
     }
 }

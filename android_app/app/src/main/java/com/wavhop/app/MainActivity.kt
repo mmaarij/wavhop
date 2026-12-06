@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.wavhop.app.data.PairedPcRepository
 import com.wavhop.app.service.KeepAliveWorker
 import com.wavhop.app.ui.DashboardScreen
 import com.wavhop.app.ui.MainViewModel
@@ -52,7 +53,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshPermissionStates()
-        KeepAliveWorker.schedule(applicationContext)
+        if (PairedPcRepository.hasEnabledProfiles(applicationContext)) {
+            KeepAliveWorker.schedule(applicationContext)
+        } else {
+            KeepAliveWorker.cancel(applicationContext)
+        }
 
         setContent {
             WavhopTheme {
@@ -197,6 +202,11 @@ class MainActivity : ComponentActivity() {
 
     private fun startMediaBridgeService() {
         try {
+            if (!PairedPcRepository.hasEnabledProfiles(applicationContext)) {
+                KeepAliveWorker.cancel(applicationContext)
+                return
+            }
+            KeepAliveWorker.schedule(applicationContext)
             val serviceIntent = Intent(this, MediaBridgeService::class.java)
             ContextCompat.startForegroundService(this, serviceIntent)
         } catch (e: Exception) {
