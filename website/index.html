@@ -94,6 +94,7 @@
 
       <nav class="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
+        <a href="#compare">Compare</a>
         <a href="#setup">Setup</a>
         <a href="#security">Security</a>
         <a href="#download">Download</a>
@@ -297,9 +298,9 @@
                 <path d="M9 8h3" />
               </svg>
             </div>
-            <h3>Native Android Media Card</h3>
+            <h3>Native Notification &amp; Lock-Screen Card</h3>
             <p>
-              Surfaces album art, live seek scrubbing, track controls, and physical hardware volume rocker support straight on your lock screen and quick settings panel.
+              Surfaces album art, live seek scrubbing, track controls, and physical hardware volume rocker support straight in your Android notification shade, quick settings, and lock screen.
             </p>
           </article>
 
@@ -356,6 +357,123 @@
               Every song title, artwork thumbnail, and button press is encrypted with AES-256-GCM using a key generated locally on your PC. The cloud relay only ever sees ciphertext.
             </p>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compare -->
+    <section id="compare" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Comparison</div>
+          <h2>Why wavhop instead of KDE Connect or Spotify Connect?</h2>
+          <p>
+            Built specifically for reliable cross-network media and volume control without accounts, bloat, or local Wi-Fi restrictions.
+          </p>
+        </div>
+
+        <div class="compare-card">
+          <div class="compare-scroll" tabindex="0" aria-label="Feature comparison table">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th scope="col">Capability</th>
+                  <th scope="col" class="col-wavhop">wavhop</th>
+                  <th scope="col">KDE Connect</th>
+                  <th scope="col">Spotify Connect</th>
+                  <th scope="col">Phone Link</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    Any Windows media
+                    <span class="cmp-sub">YouTube Music, VLC, browsers, local players</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ Spotify only</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    Campus / isolated Wi-Fi &amp; 5G
+                    <span class="cmp-sub">Works across separate networks without mDNS</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; Cloud relay</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ LAN / beta BT</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ Same Wi-Fi / BT</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    Native notification &amp; lock-screen card
+                    <span class="cmp-sub">Notification shade, quick settings, lock screen &amp; seek bar</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ Basic only</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    Hardware volume buttons
+                    <span class="cmp-sub">Adjust PC master volume with your phone's volume rocker</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ In-app / partial</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; No</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    Smartwatch mirroring
+                    <span class="cmp-sub">Wear OS, Galaxy Watch, Garmin &amp; fitness bands</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; Playback &amp; vol</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ Playback only</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; No</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    No account or login required
+                    <span class="cmp-sub">Instant device pairing with zero sign-up</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; 1-scan QR</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; Yes</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; Spotify account</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; Microsoft account</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    End-to-end encrypted relay
+                    <span class="cmp-sub">Cloud server never sees track info or commands</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; AES-256-GCM</span></td>
+                  <td><span class="cmp-badge cmp-partial">~ Local LAN TLS</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; No</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; No</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    Open source &amp; self-hostable
+                    <span class="cmp-sub">Inspect code or run your own relay</span>
+                  </th>
+                  <td class="col-wavhop"><span class="cmp-badge cmp-yes">&#10003; AGPL-3.0</span></td>
+                  <td><span class="cmp-badge cmp-yes">&#10003; GPL</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; Closed</span></td>
+                  <td><span class="cmp-badge cmp-no">&#10005; Closed</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="compare-note">
+            <span>
+              <strong>Fair note:</strong> KDE Connect is great on home Wi-Fi if you want file transfers, clipboard sync, and remote input - wavhop is focused purely on lightweight, zero-bloat media and volume control that works across any network.
+            </span>
+            <span class="compare-scroll-hint" aria-hidden="true">Scroll table &rarr;</span>
+          </div>
         </div>
       </div>
     </section>
