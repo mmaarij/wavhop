@@ -42,7 +42,7 @@
 Pre-built binaries for Windows and Android are published automatically on the **[GitHub Releases](https://github.com/mmaarij/wavhop/releases/latest)** page.
 
 ### 1. Install on Windows (Windows 10 / 11 x64)
-1. Install from the **[Microsoft Store](https://get.microsoft.com/installer/download/9NDJK790N1DQ?referrer=appbadge)** *(recommended - Microsoft-signed with automatic updates)* or download **`Wavhop-Setup-win-x64.exe`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest).
+1. Install from the **[Microsoft Store](https://apps.microsoft.com/detail/9NDJK790N1DQ)** *(recommended - Microsoft-signed with automatic updates)* or download **`Wavhop-Setup-win-x64.exe`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest).
 2. If using the standalone installer, run `Wavhop-Setup-win-x64.exe` (no administrator/UAC prompt required - installs per-user to `%LOCALAPPDATA%\Programs\wavhop` with optional Windows sign-in auto-start).
 3. wavhop runs quietly in your **System Tray**. Open it to customize your PC's friendly name, check paired Android devices, or click **`CHECK UPDATES`** whenever a newer release is available.
 4. *(Uninstalling via Windows **Settings → Apps → Installed Apps** cleanly removes the executable, Start Menu shortcut, auto-start registry entry, and all stored DPAPI credentials.)*
