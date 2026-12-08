@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -37,7 +38,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +100,61 @@ fun DashboardScreen(
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AndroidAvailableUpdate) -> Unit
 ) {
+    var pendingUnpairProfile by remember { mutableStateOf<PairedPcProfile?>(null) }
+
+    pendingUnpairProfile?.let { target ->
+        val targetName = liveStates[target.deviceId]?.deviceName?.ifBlank { target.deviceName }
+            ?: target.deviceName
+        AlertDialog(
+            onDismissRequest = { pendingUnpairProfile = null },
+            containerColor = WavhopPanelSurface,
+            shape = RoundedCornerShape(8.dp),
+            title = {
+                Text(
+                    text = "Unpair $targetName?",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WavhopTextPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "This removes $targetName and its local encryption key from this device. You will need to scan the QR code on Windows again to reconnect.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = WavhopTextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingUnpairProfile = null
+                        onUnpairPc(target.deviceId)
+                    }
+                ) {
+                    Text(
+                        text = "UNPAIR",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF87171)
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingUnpairProfile = null }) {
+                    Text(
+                        text = "CANCEL",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = WavhopTextSecondary
+                    )
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = WavhopCarbonBg
     ) { innerPadding ->
@@ -213,7 +274,7 @@ fun DashboardScreen(
                                     liveState = liveStates[profile.deviceId],
                                     isActiveSession = (profile.deviceId == activeDeviceId),
                                     onToggleEnabled = { enabled -> onTogglePcEnabled(profile.deviceId, enabled) },
-                                    onUnpair = { onUnpairPc(profile.deviceId) }
+                                    onUnpair = { pendingUnpairProfile = profile }
                                 )
                                 if (index < profiles.lastIndex) {
                                     HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)

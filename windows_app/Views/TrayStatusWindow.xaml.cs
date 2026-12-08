@@ -74,7 +74,9 @@ public partial class TrayStatusWindow : Window
             StartWithWindowsCheckBox.IsChecked = startupEnabled;
             _suppressStartupToggleEvent = false;
 
-            UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
+            UpdateButton.Content = StorePackagingService.IsRunningAsMsixPackage
+                ? $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • MICROSOFT STORE"
+                : $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
             _ = CheckRelayHealthAsync();
             await CheckForUpdatesSilentlyAsync();
         };
@@ -501,15 +503,16 @@ public partial class TrayStatusWindow : Window
 
     public async Task CheckForUpdatesSilentlyAsync()
     {
+        if (StorePackagingService.IsRunningAsMsixPackage)
+            return;
+
         try
         {
             var update = await _updateChecker.CheckForUpdateAsync();
             if (update != null)
             {
                 _pendingUpdate = update;
-                UpdateButton.Content = StorePackagingService.IsRunningAsMsixPackage
-                    ? $"UPDATE IN STORE ({update.TagName.ToUpperInvariant()})"
-                    : $"UPDATE TO {update.TagName.ToUpperInvariant()}";
+                UpdateButton.Content = $"UPDATE TO {update.TagName.ToUpperInvariant()}";
                 UpdateButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
                 UpdateButton.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
                 UpdateButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
@@ -523,6 +526,12 @@ public partial class TrayStatusWindow : Window
 
     private async void OnUpdateButtonClicked(object sender, RoutedEventArgs e)
     {
+        if (StorePackagingService.IsRunningAsMsixPackage)
+        {
+            StorePackagingService.OpenStoreProductPage();
+            return;
+        }
+
         try
         {
             UpdateButton.IsEnabled = false;
@@ -537,13 +546,6 @@ public partial class TrayStatusWindow : Window
                     return;
                 }
                 _pendingUpdate = found;
-            }
-
-            if (StorePackagingService.IsRunningAsMsixPackage)
-            {
-                UpdateButton.Content = $"UPDATE IN STORE ({_pendingUpdate.TagName.ToUpperInvariant()})";
-                StorePackagingService.OpenStoreProductPage();
-                return;
             }
 
             var targetUpdate = _pendingUpdate;

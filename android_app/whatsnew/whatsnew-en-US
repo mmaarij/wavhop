@@ -1,0 +1,4 @@
+- Added a Quick Settings tile to toggle wavhop on or off in one tap from the notification shade
+- Automatically stops the background relay and releases wake locks when all PCs are toggled off
+- Added "Disconnect all & stop" and "Hide notice" buttons to the background relay notification
+- Added an unpair confirmation dialog to prevent accidentally removing paired PCs

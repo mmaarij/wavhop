@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.wavhop.app.service.WavhopTileService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,7 @@ object PairedPcRepository {
     private const val PREFS_FILE_NAME = "wavhop_paired_pcs_encrypted_prefs"
     private const val KEY_PROFILES_JSON_ARRAY = "paired_profiles_v1"
     private const val KEY_ANDROID_CLIENT_ID = "android_client_id_v1"
+    private const val KEY_LAST_ENABLED_IDS = "last_enabled_device_ids_v1"
 
     private val _profilesFlow = MutableStateFlow<List<PairedPcProfile>>(emptyList())
     val profilesFlow: StateFlow<List<PairedPcProfile>> = _profilesFlow.asStateFlow()
@@ -105,6 +107,7 @@ object PairedPcRepository {
         }
         saveProfilesToPrefs(current)
         _profilesFlow.value = current
+        WavhopTileService.requestTileUpdate(context)
         return parsed
     }
 
@@ -119,17 +122,42 @@ object PairedPcRepository {
         if (!enabled) {
             removeLiveState(deviceId)
         }
+        WavhopTileService.requestTileUpdate(context)
     }
 
     @Synchronized
     fun disableAllProfiles(context: Context) {
         ensureInitialized(context)
+        val currentlyEnabledIds = _profilesFlow.value.filter { it.isEnabled }.map { it.deviceId }
+        if (currentlyEnabledIds.isNotEmpty()) {
+            saveLastEnabledIds(currentlyEnabledIds)
+        }
         val updated = _profilesFlow.value.map { it.copy(isEnabled = false) }
         saveProfilesToPrefs(updated)
         _profilesFlow.value = updated
         _liveStatesFlow.value = emptyMap()
         _activeDeviceIdFlow.value = null
         _mqttConnectedFlow.value = false
+        WavhopTileService.requestTileUpdate(context)
+    }
+
+    @Synchronized
+    fun restoreEnabledProfiles(context: Context): Int {
+        ensureInitialized(context)
+        val current = _profilesFlow.value
+        if (current.isEmpty()) return 0
+
+        val savedIds = readLastEnabledIds()
+        val existingIds = current.map { it.deviceId }.toSet()
+        val targetIds = savedIds.intersect(existingIds).ifEmpty { existingIds }
+
+        val updated = current.map { profile ->
+            profile.copy(isEnabled = profile.deviceId in targetIds)
+        }
+        saveProfilesToPrefs(updated)
+        _profilesFlow.value = updated
+        WavhopTileService.requestTileUpdate(context)
+        return updated.count { it.isEnabled }
     }
 
     @Synchronized
@@ -139,6 +167,7 @@ object PairedPcRepository {
         saveProfilesToPrefs(updated)
         _profilesFlow.value = updated
         removeLiveState(deviceId)
+        WavhopTileService.requestTileUpdate(context)
     }
 
     fun updateLiveState(state: DecryptedPcMediaState, activeDeviceId: String?) {
@@ -184,5 +213,26 @@ object PairedPcRepository {
         val arr = JSONArray()
         profiles.forEach { arr.put(it.toJson()) }
         prefs.edit().putString(KEY_PROFILES_JSON_ARRAY, arr.toString()).apply()
+    }
+
+    private fun saveLastEnabledIds(ids: List<String>) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_LAST_ENABLED_IDS, arr.toString()).apply()
+    }
+
+    private fun readLastEnabledIds(): Set<String> {
+        val raw = prefs.getString(KEY_LAST_ENABLED_IDS, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            val result = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "").trim()
+                if (id.isNotEmpty()) result.add(id)
+            }
+            result
+        } catch (_: Exception) {
+            emptySet()
+        }
     }
 }

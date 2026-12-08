@@ -11,6 +11,15 @@ on:
       - "android_app/**"
       - ".github/workflows/release-apps.yml"
   workflow_dispatch:
+    inputs:
+      publish_play_store:
+        description: "Publish Android AAB to Google Play"
+        type: boolean
+        default: true
+      publish_ms_store:
+        description: "Publish Windows MSIX to Microsoft Store"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -20,6 +29,51 @@ env:
   RELEASE_TAG: v1.0.${{ github.run_number }}
 
 jobs:
+  detect-changes:
+    name: Detect Platform Changes
+    runs-on: ubuntu-latest
+    outputs:
+      windows: ${{ steps.changes.outputs.windows }}
+      android: ${{ steps.changes.outputs.android }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check Changed Paths
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "windows=${{ inputs.publish_ms_store }}" >> "$GITHUB_OUTPUT"
+            echo "android=${{ inputs.publish_play_store }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          if echo "$CHANGED" | grep -qE '^(windows_app|assets)/'; then
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "windows=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$CHANGED" | grep -qE '^(android_app|assets)/'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build-windows:
     name: Build & Package Windows Installer (win-x64)
     runs-on: windows-latest
@@ -78,6 +132,8 @@ jobs:
 
   build-windows-msstore:
     name: Build Microsoft Store Package (MSIX x64)
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.windows == 'true'
     runs-on: windows-latest
 
     steps:
@@ -199,6 +255,8 @@ jobs:
 
   build-android-play:
     name: Build & Test Android Play Store Bundle (AAB)
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -281,7 +339,8 @@ jobs:
 
   publish-play-store:
     name: Publish to Google Play (${{ vars.PLAY_RELEASE_TRACK || 'internal' }})
-    needs: [build-android-play]
+    needs: [detect-changes, build-android-play]
+    if: needs.detect-changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -296,6 +355,10 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "Skipping Google Play upload: PLAY_SERVICE_ACCOUNT_JSON secret is not configured yet."
           fi
+
+      - name: Checkout Repository (Release Notes)
+        if: steps.check-play.outputs.enabled == 'true'
+        uses: actions/checkout@v4
 
       - name: Download Play Store AAB
         if: steps.check-play.outputs.enabled == 'true'
@@ -313,11 +376,13 @@ jobs:
           releaseFiles: play-assets/Wavhop-play.aab
           track: ${{ vars.PLAY_RELEASE_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          whatsNewDirectory: android_app/whatsnew
           inAppUpdatePriority: 2
 
   publish-ms-store:
     name: Publish to Microsoft Store (MSIX)
-    needs: [build-windows-msstore]
+    needs: [detect-changes, build-windows-msstore]
+    if: needs.detect-changes.outputs.windows == 'true'
     runs-on: windows-latest
 
     steps:
@@ -336,6 +401,10 @@ jobs:
             "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Host "Skipping Microsoft Store upload: MSSTORE_* secrets are not configured yet."
           }
+
+      - name: Checkout Repository (Release Notes)
+        if: steps.check-msstore.outputs.enabled == 'true'
+        uses: actions/checkout@v4
 
       - name: Download Microsoft Store MSIX
         if: steps.check-msstore.outputs.enabled == 'true'
@@ -358,8 +427,58 @@ jobs:
             --clientId "${{ secrets.MSSTORE_CLIENT_ID }}" `
             --clientSecret "${{ secrets.MSSTORE_CLIENT_SECRET }}"
 
-      - name: Publish MSIX to Microsoft Store
+      - name: Publish MSIX & Release Notes to Microsoft Store
         if: steps.check-msstore.outputs.enabled == 'true'
         shell: pwsh
         run: |
-          msstore publish "msstore-assets/Wavhop-msstore-x64.msix" --appId 9NDJK790N1DQ
+          $appId = "9NDJK790N1DQ"
+          $notesPath = "windows_app/whatsnew.txt"
+          $releaseNotes = ""
+          if (Test-Path $notesPath) {
+            $releaseNotes = (Get-Content -Raw -Encoding utf8 $notesPath).Trim()
+            if ($releaseNotes.Length -gt 1500) {
+              $releaseNotes = $releaseNotes.Substring(0, 1500)
+            }
+          }
+
+          if ([string]::IsNullOrWhiteSpace($releaseNotes)) {
+            msstore publish "msstore-assets/Wavhop-msstore-x64.msix" --appId $appId
+            exit $LASTEXITCODE
+          }
+
+          # Upload package to draft first (--noCommit) so we can attach localized release notes before committing
+          msstore publish "msstore-assets/Wavhop-msstore-x64.msix" --appId $appId --noCommit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          try {
+            $rawJson = (msstore submission get $appId) -join "`n"
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($rawJson)) {
+              throw "msstore submission get returned exit code $LASTEXITCODE"
+            }
+
+            $submission = $rawJson | ConvertFrom-Json
+            $listings = $submission.listings
+            if ($null -ne $listings) {
+              $localeProp = $listings.PSObject.Properties | Where-Object { $_.Name -ieq "en-us" } | Select-Object -First 1
+              if ($null -eq $localeProp) {
+                $localeProp = $listings.PSObject.Properties | Select-Object -First 1
+              }
+              if ($null -ne $localeProp -and $null -ne $localeProp.Value.baseListing) {
+                $localeProp.Value.baseListing | Add-Member -NotePropertyName "releaseNotes" -NotePropertyValue $releaseNotes -Force
+                $updatedJson = $submission | ConvertTo-Json -Depth 100 -Compress
+                msstore submission update $appId $updatedJson
+                if ($LASTEXITCODE -ne 0) {
+                  throw "msstore submission update returned exit code $LASTEXITCODE"
+                }
+                Write-Host "Updated Microsoft Store release notes for locale '$($localeProp.Name)'."
+              }
+            }
+          } catch {
+            Write-Host "::warning::Could not attach Microsoft Store release notes ($($_.Exception.Message)); proceeding to commit package."
+          }
+
+          msstore submission publish $appId
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          msstore submission poll $appId
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,0 +1,1 @@
+- Improved Microsoft Store update handling so updates are managed natively by the Store without false update prompts
