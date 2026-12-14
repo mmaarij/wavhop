@@ -1,6 +1,8 @@
 package com.wavhop.app.ui
 
 import android.annotation.SuppressLint
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,6 +82,16 @@ fun QrScannerScreen(
     var showManualPaste by remember { mutableStateOf(false) }
     var manualJsonInput by remember { mutableStateOf("") }
     val scanConsumed = remember { AtomicBoolean(false) }
+    val view = LocalView.current
+
+    BackHandler {
+        if (showManualPaste && hasCameraPermission) {
+            showManualPaste = false
+            errorMessage = null
+        } else {
+            onBack()
+        }
+    }
 
     Scaffold(
         containerColor = WavhopCarbonBg,
@@ -238,6 +251,11 @@ fun QrScannerScreen(
                         onBarcodeDetected = { rawValue ->
                             if (scanConsumed.compareAndSet(false, true)) {
                                 val result = onQrCodeScanned(rawValue)
+                                result.onSuccess {
+                                    view.post {
+                                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    }
+                                }
                                 result.onFailure { err ->
                                     errorMessage = err.message ?: "Invalid wavhop v1 QR code"
                                     scanConsumed.set(false)

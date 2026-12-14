@@ -65,7 +65,7 @@ class MediaBridgeService : Service() {
             private set
 
         private const val TAG = "MediaBridgeService"
-        private const val FGS_CHANNEL_ID = "wavhop_background_bridge_channel"
+        const val FGS_CHANNEL_ID = "wavhop_background_bridge_channel"
         private const val MEDIA_CHANNEL_ID = "wavhop_media_controls_channel"
         private const val FGS_NOTIFICATION_ID = 1001
         private const val MEDIA_NOTIFICATION_ID = 1002
@@ -80,6 +80,34 @@ class MediaBridgeService : Service() {
         private const val ACTION_PREV = "com.wavhop.app.ACTION_PREV"
         private const val REQUEST_CODE_DISABLE_ALL_AND_STOP = 20
         private const val REQUEST_CODE_HIDE_STANDBY_NOTIFICATION = 21
+
+        fun ensureNotificationChannels(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = context.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+                val standbyChannel = NotificationChannel(
+                    FGS_CHANNEL_ID,
+                    "wavhop Background Relay Service",
+                    NotificationManager.IMPORTANCE_MIN
+                ).apply {
+                    description = "Keeps wavhop connected to paired Windows PCs"
+                    setShowBadge(false)
+                }
+
+                val mediaChannel = NotificationChannel(
+                    MEDIA_CHANNEL_ID,
+                    "wavhop Media Controls",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Native media player controls for audio playing on paired Windows PCs"
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+
+                nm.createNotificationChannel(standbyChannel)
+                nm.createNotificationChannel(mediaChannel)
+            }
+        }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -508,31 +536,7 @@ class MediaBridgeService : Service() {
     }
 
     private fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-            val standbyChannel = NotificationChannel(
-                FGS_CHANNEL_ID,
-                "wavhop Background Relay Service",
-                NotificationManager.IMPORTANCE_MIN
-            ).apply {
-                description = "Keeps wavhop connected to paired Windows PCs"
-                setShowBadge(false)
-            }
-
-            val mediaChannel = NotificationChannel(
-                MEDIA_CHANNEL_ID,
-                "wavhop Media Controls",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Native media player controls for audio playing on paired Windows PCs"
-                setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-
-            nm.createNotificationChannel(standbyChannel)
-            nm.createNotificationChannel(mediaChannel)
-        }
+        ensureNotificationChannels(applicationContext)
     }
 
     private fun syncMqttConnections(allProfiles: List<PairedPcProfile>) {

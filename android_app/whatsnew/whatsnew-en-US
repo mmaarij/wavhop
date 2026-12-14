@@ -1,4 +1,3 @@
-- Added a Quick Settings tile to toggle wavhop on or off in one tap from the notification shade
-- Automatically stops the background relay and releases wake locks when all PCs are toggled off
-- Added "Disconnect all & stop" and "Hide notice" buttons to the background relay notification
-- Added an unpair confirmation dialog to prevent accidentally removing paired PCs
+- Fixed Android Back gesture on the QR scanner screen returning to the dashboard instead of closing the app, plus haptic feedback on scan
+- Added a "Background Relay Notice" shortcut in Background Persistence to easily hide or manage the standby notification channel
+- Added one-tap "Send Windows Link" sharing so Play Store users can send the Windows companion download link (wavhop.tech) straight to their PC

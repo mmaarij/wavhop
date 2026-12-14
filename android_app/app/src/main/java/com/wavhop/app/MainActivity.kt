@@ -2,6 +2,7 @@ package com.wavhop.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private var hasCameraPermission by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(true)
     private var isBatteryUnrestricted by mutableStateOf(false)
+    private var isBackgroundNoticeHidden by mutableStateOf(false)
     private var promptedBatteryOnLaunch = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -105,6 +107,7 @@ class MainActivity : ComponentActivity() {
                         updateStatusMessage = updateStatusMessage,
                         hasNotificationPermission = hasNotificationPermission,
                         isBatteryUnrestricted = isBatteryUnrestricted,
+                        isBackgroundNoticeHidden = isBackgroundNoticeHidden,
                         onOpenRelayStatus = {
                             try {
                                 startActivity(
@@ -134,6 +137,15 @@ class MainActivity : ComponentActivity() {
                         },
                         onRequestBatteryExemption = {
                             requestBatteryOptimizationExemption(showAlreadyEnabledToast = true)
+                        },
+                        onOpenBackgroundNoticeSettings = {
+                            openBackgroundRelayChannelSettings()
+                        },
+                        onShareWindowsLink = {
+                            shareWindowsDownloadLink()
+                        },
+                        onOpenWindowsDownloadPage = {
+                            openWindowsDownloadPage()
                         },
                         onCheckForUpdates = {
                             viewModel.checkForUpdates(silent = false)
@@ -181,6 +193,14 @@ class MainActivity : ComponentActivity() {
 
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         isBatteryUnrestricted = pm?.isIgnoringBatteryOptimizations(packageName) == true
+
+        isBackgroundNoticeHidden = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val channel = nm?.getNotificationChannel(MediaBridgeService.FGS_CHANNEL_ID)
+            channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE
+        } else {
+            false
+        }
     }
 
     private fun ensureNotificationPermissionAndStartService() {
@@ -250,6 +270,48 @@ class MainActivity : ComponentActivity() {
                 data = Uri.parse("package:$packageName")
             }
             startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openBackgroundRelayChannelSettings() {
+        try {
+            MediaBridgeService.ensureNotificationChannels(applicationContext)
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    putExtra(Settings.EXTRA_CHANNEL_ID, MediaBridgeService.FGS_CHANNEL_ID)
+                }
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            openAppDetailsSettings()
+        }
+    }
+
+    private fun shareWindowsDownloadLink() {
+        try {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "wavhop for Windows")
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "Install wavhop on your Windows PC (Microsoft Store or installer):\nhttps://wavhop.tech/#download"
+                )
+            }
+            startActivity(Intent.createChooser(shareIntent, "Send wavhop Windows link to your PC"))
+        } catch (_: Exception) {
+            openWindowsDownloadPage()
+        }
+    }
+
+    private fun openWindowsDownloadPage() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wavhop.tech/#download")))
         } catch (_: Exception) {
         }
     }

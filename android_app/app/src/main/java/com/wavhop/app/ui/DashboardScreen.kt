@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,12 +92,16 @@ fun DashboardScreen(
     updateStatusMessage: String?,
     hasNotificationPermission: Boolean,
     isBatteryUnrestricted: Boolean,
+    isBackgroundNoticeHidden: Boolean,
     onOpenRelayStatus: () -> Unit,
     onScanQrClicked: () -> Unit,
     onTogglePcEnabled: (String, Boolean) -> Unit,
     onUnpairPc: (String) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
+    onOpenBackgroundNoticeSettings: () -> Unit,
+    onShareWindowsLink: () -> Unit,
+    onOpenWindowsDownloadPage: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AndroidAvailableUpdate) -> Unit
 ) {
@@ -266,7 +271,10 @@ fun DashboardScreen(
                         HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
 
                         if (profiles.isEmpty()) {
-                            EmptyPairedTableState()
+                            EmptyPairedTableState(
+                                onShareWindowsLink = onShareWindowsLink,
+                                onOpenWindowsDownloadPage = onOpenWindowsDownloadPage
+                            )
                         } else {
                             profiles.forEachIndexed { index, profile ->
                                 PairedPcTableRow(
@@ -369,11 +377,70 @@ fun DashboardScreen(
                         HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
 
                         StatusRow(
+                            title = "Background Relay Notice",
+                            subtitle = if (isBackgroundNoticeHidden) {
+                                "Hidden in Android settings (relay still works)"
+                            } else {
+                                "Optional standby notice - safe to hide in settings"
+                            },
+                            badgeText = if (isBackgroundNoticeHidden) "HIDDEN" else "MANAGE",
+                            isReady = true,
+                            onClick = onOpenBackgroundNoticeSettings
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                        StatusRow(
                             title = "Auto-Start After Reboot",
                             subtitle = "Automatically reconnects after phone restarts",
                             badgeText = "ACTIVE",
                             isReady = true,
                             onClick = null
+                        )
+                    }
+                }
+            }
+
+            // Section 3: WINDOWS COMPANION APP (helps Play Store users get the PC app)
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    color = WavhopPanelSurface,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, WavhopBorderHairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = "WINDOWS COMPANION APP",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.8.sp,
+                                color = WavhopTextSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "WAVHOP.TECH",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = WavhopTextDim,
+                                modifier = Modifier.clickable(onClick = onOpenWindowsDownloadPage)
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = WavhopDividerHairline)
+
+                        StatusRow(
+                            title = "Get wavhop for Windows",
+                            subtitle = "Send download link to your PC (Microsoft Store or .exe)",
+                            badgeText = "SHARE LINK",
+                            isReady = false,
+                            onClick = onShareWindowsLink
                         )
                     }
                 }
@@ -820,7 +887,10 @@ private fun RelayStatusPill(
 }
 
 @Composable
-private fun EmptyPairedTableState() {
+private fun EmptyPairedTableState(
+    onShareWindowsLink: () -> Unit,
+    onOpenWindowsDownloadPage: () -> Unit
+) {
     Column(
         horizontalAlignment = Alignment.Start,
         modifier = Modifier
@@ -836,11 +906,65 @@ private fun EmptyPairedTableState() {
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Open wavhop from your Windows System Tray, click \"PAIR ANDROID PHONE (QR)\", and scan the QR code once. Media playing on your PC will automatically surface on your lock screen.",
+            text = "Install wavhop on Windows (Microsoft Store or wavhop.tech), click \"PAIR ANDROID PHONE (QR)\", and scan the QR code once.",
             fontSize = 13.sp,
             lineHeight = 19.sp,
             color = WavhopTextSecondary
         )
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Surface(
+                color = WavhopYellowBadgeBg,
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, WavhopYellowBadgeBorder),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onShareWindowsLink)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        tint = WavhopYellowBright,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "SEND WINDOWS LINK",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = WavhopYellowBright,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            Surface(
+                color = WavhopTagBg,
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, WavhopTagBorder),
+                modifier = Modifier.clickable(onClick = onOpenWindowsDownloadPage)
+            ) {
+                Text(
+                    text = "WAVHOP.TECH",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = WavhopTextPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+            }
+        }
     }
 }
 

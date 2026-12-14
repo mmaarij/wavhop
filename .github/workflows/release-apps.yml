@@ -339,8 +339,7 @@ jobs:
 
   publish-play-store:
     name: Publish to Google Play (${{ vars.PLAY_RELEASE_TRACK || 'internal' }})
-    needs: [detect-changes, build-android-play]
-    if: needs.detect-changes.outputs.android == 'true'
+    needs: [build-android-play]
     runs-on: ubuntu-latest
 
     steps:
@@ -381,8 +380,7 @@ jobs:
 
   publish-ms-store:
     name: Publish to Microsoft Store (MSIX)
-    needs: [detect-changes, build-windows-msstore]
-    if: needs.detect-changes.outputs.windows == 'true'
+    needs: [build-windows-msstore]
     runs-on: windows-latest
 
     steps:
