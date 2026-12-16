@@ -1,1 +1,2 @@
-- Improved Microsoft Store update handling so updates are managed natively by the Store without false update prompts
+- Cleaner, friendlier labels and copy throughout the main window and QR pairing dialog
+- Native Microsoft Store update checking right inside the app

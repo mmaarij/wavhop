@@ -99,7 +99,7 @@
                                FontSize="20"
                                FontWeight="Bold"
                                Foreground="#FAFAFA" />
-                    <TextBlock Text="Scan with the wavhop Android app. Your 256-bit AES-GCM key is embedded strictly inside this QR payload and never touches the relay server."
+                    <TextBlock Text="Scan with the wavhop Android app to pair. Your encryption key stays inside this QR code and never touches the server."
                                FontSize="12.5"
                                Foreground="#888888"
                                TextWrapping="Wrap"
@@ -117,7 +117,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Q R   P A Y L O A D   V 1"
+                                <TextBlock Text="P A I R I N G   Q R   C O D E"
                                            FontFamily="Consolas"
                                            FontSize="10"
                                            Foreground="#737373"

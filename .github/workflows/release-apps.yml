@@ -11,15 +11,6 @@ on:
       - "android_app/**"
       - ".github/workflows/release-apps.yml"
   workflow_dispatch:
-    inputs:
-      publish_play_store:
-        description: "Publish Android AAB to Google Play"
-        type: boolean
-        default: true
-      publish_ms_store:
-        description: "Publish Windows MSIX to Microsoft Store"
-        type: boolean
-        default: true
 
 permissions:
   contents: write
@@ -29,51 +20,6 @@ env:
   RELEASE_TAG: v1.0.${{ github.run_number }}
 
 jobs:
-  detect-changes:
-    name: Detect Platform Changes
-    runs-on: ubuntu-latest
-    outputs:
-      windows: ${{ steps.changes.outputs.windows }}
-      android: ${{ steps.changes.outputs.android }}
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Check Changed Paths
-        id: changes
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "windows=${{ inputs.publish_ms_store }}" >> "$GITHUB_OUTPUT"
-            echo "android=${{ inputs.publish_play_store }}" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          BEFORE="${{ github.event.before }}"
-          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            echo "windows=true" >> "$GITHUB_OUTPUT"
-            echo "android=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
-          echo "Changed files:"
-          echo "$CHANGED"
-
-          if echo "$CHANGED" | grep -qE '^(windows_app|assets)/'; then
-            echo "windows=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "windows=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if echo "$CHANGED" | grep -qE '^(android_app|assets)/'; then
-            echo "android=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "android=false" >> "$GITHUB_OUTPUT"
-          fi
-
   build-windows:
     name: Build & Package Windows Installer (win-x64)
     runs-on: windows-latest
@@ -132,8 +78,6 @@ jobs:
 
   build-windows-msstore:
     name: Build Microsoft Store Package (MSIX x64)
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.windows == 'true'
     runs-on: windows-latest
 
     steps:
@@ -255,8 +199,6 @@ jobs:
 
   build-android-play:
     name: Build & Test Android Play Store Bundle (AAB)
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:

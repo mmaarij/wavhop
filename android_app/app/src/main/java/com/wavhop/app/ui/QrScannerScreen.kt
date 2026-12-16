@@ -99,7 +99,7 @@ fun QrScannerScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "PAIR WINDOWS NODE",
+                        text = "PAIR WINDOWS PC",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -161,7 +161,7 @@ fun QrScannerScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Grant camera access to scan the v1 pairing QR code shown on your Windows PC.",
+                                    text = "Grant camera access to scan the pairing QR code shown on your Windows PC.",
                                     fontSize = 13.sp,
                                     color = WavhopTextSecondary
                                 )
@@ -185,7 +185,7 @@ fun QrScannerScreen(
                             }
 
                             Text(
-                                text = "MANUAL V1 QR PAYLOAD",
+                                text = "PASTE PAIRING CODE",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 color = WavhopTextSecondary,
@@ -236,7 +236,7 @@ fun QrScannerScreen(
                                     .height(40.dp)
                             ) {
                                 Text(
-                                    text = "IMPORT & PAIR NODE",
+                                    text = "PAIR THIS PC",
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
@@ -275,7 +275,7 @@ fun QrScannerScreen(
                                 border = BorderStroke(1.dp, WavhopYellowBadgeBorder)
                             ) {
                                 Text(
-                                    text = "ALIGN V1 E2EE QR CODE",
+                                    text = "ALIGN WAVHOP QR CODE",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,

@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Wavhop.Models;
@@ -24,6 +25,7 @@ public partial class TrayStatusWindow : Window
     private readonly UpdateCheckerService _updateChecker = new();
     private static readonly HttpClient RelayHealthHttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
     private AvailableUpdate? _pendingUpdate;
+    private bool _hasStoreUpdateAvailable;
     private bool _suppressStartupToggleEvent;
     private bool _isCheckingRelayHealth;
     private string? _lastRenderedArtworkBase64;
@@ -74,9 +76,7 @@ public partial class TrayStatusWindow : Window
             StartWithWindowsCheckBox.IsChecked = startupEnabled;
             _suppressStartupToggleEvent = false;
 
-            UpdateButton.Content = StorePackagingService.IsRunningAsMsixPackage
-                ? $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • MICROSOFT STORE"
-                : $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
+            UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK UPDATES";
             _ = CheckRelayHealthAsync();
             await CheckForUpdatesSilentlyAsync();
         };
@@ -501,10 +501,34 @@ public partial class TrayStatusWindow : Window
         }
     }
 
+    private void HighlightUpdateAvailableButton(string label)
+    {
+        UpdateButton.Content = label;
+        UpdateButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
+        UpdateButton.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
+        UpdateButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
+    }
+
     public async Task CheckForUpdatesSilentlyAsync()
     {
         if (StorePackagingService.IsRunningAsMsixPackage)
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                bool? hasUpdate = await StorePackagingService.CheckForStoreUpdateAsync(hwnd);
+                if (hasUpdate == true)
+                {
+                    _hasStoreUpdateAvailable = true;
+                    HighlightUpdateAvailableButton("UPDATE IN STORE");
+                }
+            }
+            catch
+            {
+                // Ignore offline/Store errors during silent startup check
+            }
             return;
+        }
 
         try
         {
@@ -512,10 +536,7 @@ public partial class TrayStatusWindow : Window
             if (update != null)
             {
                 _pendingUpdate = update;
-                UpdateButton.Content = $"UPDATE TO {update.TagName.ToUpperInvariant()}";
-                UpdateButton.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(46, 36, 8));
-                UpdateButton.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 63, 14));
-                UpdateButton.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 204, 21));
+                HighlightUpdateAvailableButton($"UPDATE TO {update.TagName.ToUpperInvariant()}");
             }
         }
         catch
@@ -528,7 +549,38 @@ public partial class TrayStatusWindow : Window
     {
         if (StorePackagingService.IsRunningAsMsixPackage)
         {
-            StorePackagingService.OpenStoreProductPage();
+            if (_hasStoreUpdateAvailable)
+            {
+                StorePackagingService.OpenStoreProductPage();
+                return;
+            }
+
+            try
+            {
+                UpdateButton.IsEnabled = false;
+                UpdateButton.Content = "CHECKING STORE...";
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                bool? hasUpdate = await StorePackagingService.CheckForStoreUpdateAsync(hwnd);
+
+                if (hasUpdate == true)
+                {
+                    _hasStoreUpdateAvailable = true;
+                    HighlightUpdateAvailableButton("UPDATE IN STORE");
+                    StorePackagingService.OpenStoreProductPage();
+                }
+                else if (hasUpdate == false)
+                {
+                    UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • UP TO DATE";
+                }
+                else
+                {
+                    UpdateButton.Content = $"{UpdateCheckerService.GetCurrentVersionDisplay().ToUpperInvariant()} • CHECK FAILED";
+                }
+            }
+            finally
+            {
+                UpdateButton.IsEnabled = true;
+            }
             return;
         }
 

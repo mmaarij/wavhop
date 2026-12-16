@@ -193,7 +193,7 @@ fun DashboardScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Device, playback state, source app, and master volume. End-to-end encrypted with AES-256-GCM so only your phone can see it.",
+                    text = "Control media and volume on your paired Windows PCs.",
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp,
                     color = WavhopTextSecondary
@@ -340,7 +340,7 @@ fun DashboardScreen(
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
                             Text(
-                                text = "BACKGROUND PERSISTENCE",
+                                text = "BACKGROUND SETUP",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,

@@ -173,7 +173,7 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
-                        <TextBlock Text="Session, playback state, master volume, and end-to-end encryption. Only your paired devices can decrypt it."
+                        <TextBlock Text="Control this PC's media and volume privately from Android."
                                    FontSize="13"
                                    Foreground="#888888"
                                    TextWrapping="Wrap"
@@ -206,7 +206,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="W I N D O W S   N O D E"
+                                    <TextBlock Text="T H I S   P C"
                                                FontSize="10.5"
                                                FontWeight="SemiBold"
                                                FontFamily="Consolas"
@@ -244,7 +244,7 @@
                                     </Grid.RowDefinitions>
 
                                     <TextBlock Grid.Row="0"
-                                               Text="D E V I C E   I D E N T I T Y"
+                                               Text="P C   N A M E"
                                                FontSize="10"
                                                FontFamily="Consolas"
                                                Foreground="#666666"
@@ -301,7 +301,7 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="A C T I V E   S E S S I O N"
+                                        <TextBlock Text="N O W   P L A Y I N G"
                                                    FontSize="10"
                                                    FontFamily="Consolas"
                                                    Foreground="#666666"

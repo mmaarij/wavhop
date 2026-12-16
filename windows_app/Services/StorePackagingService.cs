@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
+using Windows.Services.Store;
+using WinRT.Interop;
 
 namespace Wavhop.Services;
 
@@ -66,6 +68,32 @@ public static class StorePackagingService
         }
         catch
         {
+        }
+    }
+
+    /// <summary>
+    /// Queries Microsoft Store directly via WinRT StoreContext for pending package updates.
+    /// Returns true if an update is available, false if up to date, or null if the check failed.
+    /// </summary>
+    public static async Task<bool?> CheckForStoreUpdateAsync(IntPtr windowHandle)
+    {
+        if (!IsRunningAsMsixPackage)
+            return false;
+
+        try
+        {
+            var context = StoreContext.GetDefault();
+            if (windowHandle != IntPtr.Zero)
+            {
+                InitializeWithWindow.Initialize(context, windowHandle);
+            }
+
+            var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
+            return updates != null && updates.Count > 0;
+        }
+        catch
+        {
+            return null;
         }
     }
 

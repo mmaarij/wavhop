@@ -1,3 +1,2 @@
-- Fixed Android Back gesture on the QR scanner screen returning to the dashboard instead of closing the app, plus haptic feedback on scan
-- Added a "Background Relay Notice" shortcut in Background Persistence to easily hide or manage the standby notification channel
-- Added one-tap "Send Windows Link" sharing so Play Store users can send the Windows companion download link (wavhop.tech) straight to their PC
+- Cleaner, friendlier copy and section labels across the dashboard and QR scanner
+- Improved usability polish across pairing and background setup screens
