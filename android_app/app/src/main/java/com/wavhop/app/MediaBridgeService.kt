@@ -107,6 +107,7 @@ class MediaBridgeService : Service() {
                 nm.createNotificationChannel(standbyChannel)
                 nm.createNotificationChannel(mediaChannel)
             }
+            com.wavhop.app.service.UpdateCheckWorker.ensureUpdateChannel(context)
         }
     }
 

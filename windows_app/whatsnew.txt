@@ -1,2 +1,2 @@
-- Cleaner, friendlier labels and copy throughout the main window and QR pairing dialog
-- Native Microsoft Store update checking right inside the app
+- Automatically relaunches minimized in the system tray after Microsoft Store updates
+- Update checking with startup & daily update notifications

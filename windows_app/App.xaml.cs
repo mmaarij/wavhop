@@ -1,6 +1,8 @@
 using System.Drawing;
+using System.IO;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Interop;
 using Wavhop.Models;
 using Wavhop.Services;
 using Wavhop.Views;
@@ -17,10 +19,16 @@ public partial class App : System.Windows.Application
     private MqttBridgeService? _mqttBridge;
     private StoredDeviceProfile _currentProfile = new();
     private TrayStatusWindow? _statusWindow;
+    private readonly UpdateCheckerService _backgroundUpdateChecker = new();
+    private CancellationTokenSource? _updatePollCts;
+    private bool _lastBalloonWasStoreUpdate;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Tell Windows Restart Manager to relaunch wavhop silently into the tray after Store/MSIX updates
+        StorePackagingService.RegisterForRestartAfterUpdate();
 
         _storageService = new SecureStorageService();
         _currentProfile = _storageService.LoadOrCreateDefault();
@@ -54,6 +62,9 @@ public partial class App : System.Windows.Application
         {
             ShowStatusWindow();
         }
+
+        _updatePollCts = new CancellationTokenSource();
+        _ = RunUpdateNotificationLoopAsync(_updatePollCts.Token);
     }
 
     private void InitializeSystemTrayIcon()
@@ -79,6 +90,139 @@ public partial class App : System.Windows.Application
             ContextMenuStrip = contextMenu
         };
         _notifyIcon.DoubleClick += (_, _) => ShowStatusWindow();
+        _notifyIcon.BalloonTipClicked += (_, _) =>
+        {
+            if (_lastBalloonWasStoreUpdate && StorePackagingService.IsRunningAsMsixPackage)
+            {
+                StorePackagingService.OpenStoreProductPage();
+            }
+            else
+            {
+                ShowStatusWindow();
+            }
+        };
+    }
+
+    private async Task RunUpdateNotificationLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Short startup grace delay so network & Store services settle without slowing launch
+            await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+            await CheckForUpdateAndNotifyAsync(cancellationToken);
+
+            using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await CheckForUpdateAndNotifyAsync(cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task CheckForUpdateAndNotifyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (StorePackagingService.IsRunningAsMsixPackage)
+            {
+                IntPtr hwnd = IntPtr.Zero;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_statusWindow != null)
+                    {
+                        hwnd = new WindowInteropHelper(_statusWindow).EnsureHandle();
+                    }
+                });
+
+                bool? hasStoreUpdate = await StorePackagingService.CheckForStoreUpdateAsync(hwnd);
+                if (hasStoreUpdate == true)
+                {
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        _statusWindow?.ApplyBackgroundUpdateStatus(null, storeUpdateAvailable: true);
+                    });
+
+                    string noticeKey = $"msstore:{UpdateCheckerService.GetCurrentVersion()}";
+                    if (TryMarkUpdateNotified(noticeKey))
+                    {
+                        _lastBalloonWasStoreUpdate = true;
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            _notifyIcon?.ShowBalloonTip(
+                                8000,
+                                "wavhop update available",
+                                "A new version of wavhop is available in the Microsoft Store. Click to update.",
+                                ToolTipIcon.Info);
+                        });
+                    }
+                }
+                return;
+            }
+
+            var update = await _backgroundUpdateChecker.CheckForUpdateAsync(cancellationToken);
+            if (update != null)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    _statusWindow?.ApplyBackgroundUpdateStatus(update, storeUpdateAvailable: false);
+                });
+
+                string noticeKey = $"github:{update.TagName}";
+                if (TryMarkUpdateNotified(noticeKey))
+                {
+                    _lastBalloonWasStoreUpdate = false;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        _notifyIcon?.ShowBalloonTip(
+                            8000,
+                            $"wavhop {update.TagName} available",
+                            "A new wavhop update is ready. Click to open wavhop and install.",
+                            ToolTipIcon.Info);
+                    });
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Ignore offline/transient errors during background update check
+        }
+    }
+
+    private static bool TryMarkUpdateNotified(string noticeKey)
+    {
+        try
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Wavhop");
+            Directory.CreateDirectory(dir);
+            string markerPath = Path.Combine(dir, "last_update_notice.txt");
+            if (File.Exists(markerPath))
+            {
+                string previous = File.ReadAllText(markerPath).Trim();
+                if (string.Equals(previous, noticeKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            File.WriteAllText(markerPath, noticeKey);
+            return true;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static Icon CreateTrayIcon()
@@ -143,6 +287,10 @@ public partial class App : System.Windows.Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
+        if (_statusWindow != null)
+        {
+            _statusWindow.AllowExit = true;
+        }
         try
         {
             _mqttBridge?.PublishOfflineAndDisconnectAsync().GetAwaiter().GetResult();
@@ -154,6 +302,16 @@ public partial class App : System.Windows.Application
 
     private async void ShutdownApplication()
     {
+        StorePackagingService.UnregisterForRestart();
+        try
+        {
+            _updatePollCts?.Cancel();
+            _updatePollCts?.Dispose();
+        }
+        catch
+        {
+        }
+
         if (_notifyIcon != null)
         {
             _notifyIcon.Visible = false;

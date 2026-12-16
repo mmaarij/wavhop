@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.wavhop.app.data.PairedPcRepository
 import com.wavhop.app.service.KeepAliveWorker
+import com.wavhop.app.service.UpdateCheckWorker
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -28,6 +29,7 @@ class BootReceiver : BroadcastReceiver() {
             }
 
             try {
+                UpdateCheckWorker.scheduleDaily(context)
                 val profiles = PairedPcRepository.getProfiles(context)
                 if (profiles.any { it.isEnabled }) {
                     Log.i("BootReceiver", "System event ($action) received with enabled PCs. Starting MediaBridgeService...")

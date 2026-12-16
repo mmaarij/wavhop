@@ -115,6 +115,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.guava:guava:33.2.1-android")
 
+    // Google Play In-App Updates API (used by Play flavor to check for Store updates)
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+
     // Eclipse Paho MQTT v3 Java Client (TLS 8883 compatible)
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 

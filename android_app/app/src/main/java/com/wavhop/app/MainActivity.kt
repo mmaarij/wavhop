@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.wavhop.app.data.PairedPcRepository
 import com.wavhop.app.service.KeepAliveWorker
+import com.wavhop.app.service.UpdateCheckWorker
 import com.wavhop.app.ui.DashboardScreen
 import com.wavhop.app.ui.MainViewModel
 import com.wavhop.app.ui.QrScannerScreen
@@ -55,6 +56,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshPermissionStates()
+        UpdateCheckWorker.scheduleDaily(applicationContext)
+        UpdateCheckWorker.checkNow(applicationContext)
         if (PairedPcRepository.hasEnabledProfiles(applicationContext)) {
             KeepAliveWorker.schedule(applicationContext)
         } else {

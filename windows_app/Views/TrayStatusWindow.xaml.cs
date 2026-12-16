@@ -501,6 +501,20 @@ public partial class TrayStatusWindow : Window
         }
     }
 
+    public void ApplyBackgroundUpdateStatus(AvailableUpdate? githubUpdate, bool storeUpdateAvailable)
+    {
+        if (storeUpdateAvailable && StorePackagingService.IsRunningAsMsixPackage)
+        {
+            _hasStoreUpdateAvailable = true;
+            HighlightUpdateAvailableButton("UPDATE IN STORE");
+        }
+        else if (githubUpdate != null && !StorePackagingService.IsRunningAsMsixPackage)
+        {
+            _pendingUpdate = githubUpdate;
+            HighlightUpdateAvailableButton($"UPDATE TO {githubUpdate.TagName.ToUpperInvariant()}");
+        }
+    }
+
     private void HighlightUpdateAvailableButton(string label)
     {
         UpdateButton.Content = label;
