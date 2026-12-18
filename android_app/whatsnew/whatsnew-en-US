@@ -1,1 +1,1 @@
-- Added startup & daily app update notifications so you know when a new version is available
+- Optimized app size and memory usage with R8 code and resource shrinking

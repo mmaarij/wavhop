@@ -119,6 +119,21 @@ jobs:
           New-Item -ItemType Directory -Force -Path "windows_app/msix-stage/Assets" | Out-Null
           Copy-Item "windows_app/msix/Assets/*" "windows_app/msix-stage/Assets/" -Force
 
+          $makePri = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makepri.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+
+          if (-not $makePri) {
+            throw "Windows SDK makepri.exe not found on runner."
+          }
+
+          $stageDir = (Resolve-Path "windows_app/msix-stage").Path
+          $priConfig = (Resolve-Path "windows_app/msix/priconfig.xml").Path
+          & $makePri.FullName new /pr $stageDir /cf $priConfig /mn (Join-Path $stageDir "AppxManifest.xml") /of (Join-Path $stageDir "resources.pri") /o
+          if ($LASTEXITCODE -ne 0) {
+            throw "makepri new failed with exit code $LASTEXITCODE"
+          }
+
           $makeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
             Sort-Object FullName -Descending |
             Select-Object -First 1
@@ -129,7 +144,7 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path "windows_app/msix-out" | Out-Null
           $outMsix = "windows_app/msix-out/Wavhop-msstore-x64.msix"
-          & $makeAppx.FullName pack /d "windows_app/msix-stage" /p $outMsix /o
+          & $makeAppx.FullName pack /d $stageDir /p $outMsix /o
           if ($LASTEXITCODE -ne 0) {
             throw "makeappx pack failed with exit code $LASTEXITCODE"
           }
@@ -238,12 +253,15 @@ jobs:
             -PversionCode=${{ github.run_number }} \
             -PversionName=${{ env.APP_VERSION }}
           cp app/build/outputs/bundle/playRelease/app-play-release.aab app/build/outputs/dist-play/Wavhop-play.aab
+          cp app/build/outputs/mapping/playRelease/mapping.txt app/build/outputs/dist-play/mapping.txt
 
-      - name: Upload Play Store AAB Artifact
+      - name: Upload Play Store AAB & R8 Mapping Artifact
         uses: actions/upload-artifact@v4
         with:
           name: wavhop-android-play
-          path: android_app/app/build/outputs/dist-play/Wavhop-play.aab
+          path: |
+            android_app/app/build/outputs/dist-play/Wavhop-play.aab
+            android_app/app/build/outputs/dist-play/mapping.txt
           if-no-files-found: error
 
   publish-release:
