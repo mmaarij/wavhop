@@ -9,8 +9,8 @@ public sealed class AudioVolumeController : IMMNotificationClient, IDisposable
     private MMDeviceEnumerator? _enumerator;
     private MMDevice? _defaultDevice;
     private string? _currentDeviceId;
-    private int _lastReportedVolume = -1;
-    private bool _lastReportedMuted;
+    private volatile int _lastReportedVolume = -1;
+    private volatile bool _lastReportedMuted;
     private bool _disposed;
 
     public event Action<int, bool>? VolumeOrMuteChanged;
@@ -130,11 +130,13 @@ public sealed class AudioVolumeController : IMMNotificationClient, IDisposable
                 {
                     if (device.AudioEndpointVolume.Mute && clamped > 0)
                     {
-                        device.AudioEndpointVolume.Mute = false;
                         _lastReportedMuted = false;
+                        device.AudioEndpointVolume.Mute = false;
                     }
-                    device.AudioEndpointVolume.MasterVolumeLevelScalar = scalar;
+                    // Record target BEFORE writing COM scalar so synchronous OnVolumeNotification
+                    // does not fire a duplicate VolumeOrMuteChanged broadcast on remote set_volume.
                     _lastReportedVolume = clamped;
+                    device.AudioEndpointVolume.MasterVolumeLevelScalar = scalar;
                 }
             }
             catch (Exception ex)
@@ -155,8 +157,8 @@ public sealed class AudioVolumeController : IMMNotificationClient, IDisposable
                 if (device != null)
                 {
                     bool newMuted = !device.AudioEndpointVolume.Mute;
-                    device.AudioEndpointVolume.Mute = newMuted;
                     _lastReportedMuted = newMuted;
+                    device.AudioEndpointVolume.Mute = newMuted;
                 }
             }
             catch (Exception ex)

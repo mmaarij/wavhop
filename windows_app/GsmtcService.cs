@@ -23,6 +23,8 @@ public sealed class GsmtcService : IDisposable
     private long _lastBroadcastPositionMs;
     private long _lastBroadcastDurationMs;
     private DateTimeOffset _lastBroadcastTimestamp = DateTimeOffset.MinValue;
+    private readonly object _volumeDebounceLock = new();
+    private CancellationTokenSource? _volumeBroadcastDebounceCts;
     private bool _disposed;
 
     public event Func<EncryptedStatePayloadV1, Task>? StateChanged;
@@ -90,9 +92,47 @@ public sealed class GsmtcService : IDisposable
         await RefreshSessionsAndSelectBestAsync();
     }
 
-    private async void OnVolumeOrMuteChanged(int newVolume, bool isMuted)
+    private void OnVolumeOrMuteChanged(int newVolume, bool isMuted)
     {
-        await BroadcastCurrentStateAsync();
+        // Short trailing debounce so dragging Windows' local volume slider stays responsive without flooding MQTT
+        ScheduleDebouncedVolumeBroadcast(80);
+    }
+
+    private void ScheduleDebouncedVolumeBroadcast(int delayMs)
+    {
+        if (_disposed)
+            return;
+
+        CancellationToken token;
+        lock (_volumeDebounceLock)
+        {
+            if (_disposed)
+                return;
+
+            _volumeBroadcastDebounceCts?.Cancel();
+            _volumeBroadcastDebounceCts?.Dispose();
+            _volumeBroadcastDebounceCts = new CancellationTokenSource();
+            token = _volumeBroadcastDebounceCts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delayMs, token);
+                if (!token.IsCancellationRequested && !_disposed)
+                {
+                    await BroadcastCurrentStateAsync();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[GsmtcService] Debounced volume broadcast warning: {ex.Message}");
+            }
+        });
     }
 
     /// <summary>
@@ -484,8 +524,10 @@ public sealed class GsmtcService : IDisposable
             case "set_volume":
                 if (control.VolumePercent.HasValue)
                 {
+                    // Apply immediately to Core Audio for instant live auditory feedback on every tap/hold step,
+                    // then send a single trailing state confirmation once rapid presses settle.
                     _volumeController.SetMasterVolumePercentage(control.VolumePercent.Value);
-                    await BroadcastCurrentStateAsync();
+                    ScheduleDebouncedVolumeBroadcast(150);
                 }
                 return;
 
@@ -532,7 +574,19 @@ public sealed class GsmtcService : IDisposable
                         TimeSpan startOffset = timeline?.StartTime ?? TimeSpan.Zero;
                         long targetTicks = (startOffset + TimeSpan.FromMilliseconds(control.SeekPositionMs.Value)).Ticks;
                         await session.TryChangePlaybackPositionAsync(targetTicks);
-                        await Task.Delay(120);
+
+                        // Wait briefly until SMTC reflects the seek (fast players finish in ~60ms;
+                        // browsers like YouTube Music can take ~180-240ms to update TimelineProperties).
+                        for (int attempt = 0; attempt < 5; attempt++)
+                        {
+                            await Task.Delay(60);
+                            var updatedTimeline = session.GetTimelineProperties();
+                            var updatedInfo = session.GetPlaybackInfo();
+                            var updatedStatus = MapPlaybackStatus(updatedInfo?.PlaybackStatus);
+                            var (updatedPosMs, _) = CalculateTimelineMs(updatedTimeline, updatedStatus);
+                            if (Math.Abs(updatedPosMs - control.SeekPositionMs.Value) <= 3000)
+                                break;
+                        }
                     }
                     break;
                 default:
@@ -594,6 +648,12 @@ public sealed class GsmtcService : IDisposable
 
         _playingHeartbeatTimer?.Dispose();
         _playingHeartbeatTimer = null;
+        lock (_volumeDebounceLock)
+        {
+            _volumeBroadcastDebounceCts?.Cancel();
+            _volumeBroadcastDebounceCts?.Dispose();
+            _volumeBroadcastDebounceCts = null;
+        }
         _volumeController.VolumeOrMuteChanged -= OnVolumeOrMuteChanged;
 
         foreach (var s in _monitoredSessions)

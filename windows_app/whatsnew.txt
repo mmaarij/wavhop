@@ -1,1 +1,1 @@
-- Fixed Windows taskbar icon background plate and added crisp high-DPI icons for Start Menu & Search
+- Eliminated duplicate volume broadcasts and improved seek & rapid volume sync responsiveness with Android

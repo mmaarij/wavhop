@@ -35,6 +35,7 @@ import com.wavhop.app.data.PairedPcProfile
 import com.wavhop.app.data.PairedPcRepository
 import com.wavhop.app.service.KeepAliveWorker
 import com.wavhop.app.service.MultiPcSessionArbitrator
+import com.wavhop.app.service.OptimisticControlTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -119,7 +120,13 @@ class MediaBridgeService : Service() {
     private val mediaSessions = ConcurrentHashMap<String, MediaSessionCompat>()
     private val volumeProviders = ConcurrentHashMap<String, VolumeProviderCompat>()
     private val artworkCache = ConcurrentHashMap<String, Pair<String, Bitmap>>()
+    private val lastMetadataSignatures = ConcurrentHashMap<String, String>()
+    private var lastNotificationSignature: String? = null
     private val arbitrator = MultiPcSessionArbitrator()
+    private val optimisticTracker = OptimisticControlTracker()
+    private val volumeDragJobs = ConcurrentHashMap<String, Job>()
+    private val lastVolumeDragSendMs = ConcurrentHashMap<String, Long>()
+    private val pendingVolumeDragTarget = ConcurrentHashMap<String, Int>()
 
     private val mqttClients = ConcurrentHashMap<String, MqttAsyncClient>()
     private val mqttJobs = ConcurrentHashMap<String, Job>()
@@ -172,8 +179,8 @@ class MediaBridgeService : Service() {
                     notifyPcOfClientUnpairAndDelete(unpairDeviceId)
                 }
             }
-            ACTION_PLAY -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "play")) }
-            ACTION_PAUSE -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "pause")) }
+            ACTION_PLAY -> targetDeviceId?.let { applyOptimisticPlaybackAction(it, play = true) }
+            ACTION_PAUSE -> targetDeviceId?.let { applyOptimisticPlaybackAction(it, play = false) }
             ACTION_NEXT -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "next")) }
             ACTION_PREV -> targetDeviceId?.let { sendEncryptedControl(it, ControlCommandPayloadV1(action = "previous")) }
         }
@@ -248,17 +255,25 @@ class MediaBridgeService : Service() {
             ) {
                 override fun onSetVolumeTo(volume: Int) {
                     val clamped = volume.coerceIn(0, 100)
-                    currentVolume = clamped
-                    sendEncryptedControl(
-                        profile.deviceId,
-                        ControlCommandPayloadV1(action = "set_volume", volumePercent = clamped)
-                    )
+                    val now = SystemClock.elapsedRealtime()
+                    if (currentVolume != clamped) {
+                        currentVolume = clamped
+                    }
+                    optimisticTracker.recordVolumeCommand(profile.deviceId, clamped, now)
+                    sendThrottledDragVolume(profile.deviceId, clamped, now)
                 }
 
                 override fun onAdjustVolume(direction: Int) {
                     if (direction == 0) return
                     val nextVol = (currentVolume + (direction * 5)).coerceIn(0, 100)
-                    currentVolume = nextVol
+                    val now = SystemClock.elapsedRealtime()
+                    volumeDragJobs.remove(profile.deviceId)?.cancel()
+                    pendingVolumeDragTarget.remove(profile.deviceId)
+                    if (currentVolume != nextVol) {
+                        currentVolume = nextVol
+                    }
+                    optimisticTracker.recordVolumeCommand(profile.deviceId, nextVol, now)
+                    // Hardware button taps and holds always send immediately for instant live audio feedback on Windows
                     sendEncryptedControl(
                         profile.deviceId,
                         ControlCommandPayloadV1(action = "set_volume", volumePercent = nextVol)
@@ -270,35 +285,153 @@ class MediaBridgeService : Service() {
 
             session.setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "play"))
+                    applyOptimisticPlaybackAction(profile.deviceId, play = true)
                 }
 
                 override fun onPause() {
-                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "pause"))
+                    applyOptimisticPlaybackAction(profile.deviceId, play = false)
                 }
 
                 override fun onStop() {
-                    sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "pause"))
+                    applyOptimisticPlaybackAction(profile.deviceId, play = false)
                 }
 
                 override fun onSkipToNext() {
+                    optimisticTracker.clearDevice(profile.deviceId)
                     sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "next"))
                 }
 
                 override fun onSkipToPrevious() {
+                    optimisticTracker.clearDevice(profile.deviceId)
                     sendEncryptedControl(profile.deviceId, ControlCommandPayloadV1(action = "previous"))
                 }
 
                 override fun onSeekTo(pos: Long) {
-                    sendEncryptedControl(
-                        profile.deviceId,
-                        ControlCommandPayloadV1(action = "seek", seekPositionMs = pos.coerceAtLeast(0L))
-                    )
+                    applyOptimisticSeekAction(profile.deviceId, pos)
                 }
             })
 
             session
         }
+    }
+
+    private fun sendThrottledDragVolume(deviceId: String, clampedVolume: Int, nowElapsedMs: Long) {
+        pendingVolumeDragTarget[deviceId] = clampedVolume
+        val lastSent = lastVolumeDragSendMs[deviceId] ?: 0L
+        val elapsed = nowElapsedMs - lastSent
+        if (elapsed >= 45L) {
+            volumeDragJobs.remove(deviceId)?.cancel()
+            lastVolumeDragSendMs[deviceId] = nowElapsedMs
+            pendingVolumeDragTarget.remove(deviceId)
+            sendEncryptedControl(
+                deviceId,
+                ControlCommandPayloadV1(action = "set_volume", volumePercent = clampedVolume)
+            )
+        } else if (volumeDragJobs[deviceId]?.isActive != true) {
+            val waitMs = (45L - elapsed).coerceAtLeast(10L)
+            volumeDragJobs[deviceId] = serviceScope.launch {
+                delay(waitMs)
+                val finalVol = pendingVolumeDragTarget.remove(deviceId) ?: return@launch
+                lastVolumeDragSendMs[deviceId] = SystemClock.elapsedRealtime()
+                sendEncryptedControl(
+                    deviceId,
+                    ControlCommandPayloadV1(action = "set_volume", volumePercent = finalVol)
+                )
+            }
+        }
+    }
+
+    private fun buildPlaybackState(state: DecryptedPcMediaState, updateTimeElapsedMs: Long): PlaybackStateCompat {
+        var actions = PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_PLAY_PAUSE
+        if (state.canNext) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+        if (state.canPrevious) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+        if (state.canSeek && state.durationMs > 0L) actions = actions or PlaybackStateCompat.ACTION_SEEK_TO
+
+        val playbackStateInt = when {
+            state.isPlaying -> PlaybackStateCompat.STATE_PLAYING
+            state.isPaused -> PlaybackStateCompat.STATE_PAUSED
+            else -> PlaybackStateCompat.STATE_STOPPED
+        }
+        val playbackSpeed = if (state.isPlaying) 1.0f else 0.0f
+
+        return PlaybackStateCompat.Builder()
+            .setActions(actions)
+            .setState(
+                playbackStateInt,
+                state.positionMs,
+                playbackSpeed,
+                updateTimeElapsedMs
+            )
+            .build()
+    }
+
+    private fun extrapolateCurrentPositionMs(state: DecryptedPcMediaState, nowElapsedMs: Long): Long {
+        if (!state.isPlaying) return state.positionMs
+        val elapsed = (nowElapsedMs - state.receivedElapsedRealtimeMs).coerceAtLeast(0L)
+        val extrapolated = state.positionMs + elapsed
+        return if (state.durationMs > 0L) {
+            extrapolated.coerceIn(0L, state.durationMs)
+        } else {
+            extrapolated.coerceAtLeast(0L)
+        }
+    }
+
+    private fun applyOptimisticSeekAction(deviceId: String, requestedPosMs: Long) {
+        val now = SystemClock.elapsedRealtime()
+        val tracked = arbitrator.getTrackedState(deviceId)
+        val clampedPos = if (tracked != null && tracked.durationMs > 0L) {
+            requestedPosMs.coerceIn(0L, tracked.durationMs)
+        } else {
+            requestedPosMs.coerceAtLeast(0L)
+        }
+
+        if (tracked != null && !tracked.isStopped) {
+            optimisticTracker.recordSeekCommand(
+                deviceId = deviceId,
+                targetPositionMs = clampedPos,
+                trackKey = optimisticTracker.trackKeyFor(tracked),
+                nowElapsedMs = now
+            )
+            val optimisticState = tracked.copy(
+                positionMs = clampedPos,
+                receivedElapsedRealtimeMs = now
+            )
+            mediaSessions[deviceId]?.setPlaybackState(buildPlaybackState(optimisticState, now))
+            val decision = arbitrator.onDeviceStateUpdated(optimisticState)
+            PairedPcRepository.updateLiveState(optimisticState, decision.activeDeviceId)
+        }
+
+        sendEncryptedControl(
+            deviceId,
+            ControlCommandPayloadV1(action = "seek", seekPositionMs = clampedPos)
+        )
+    }
+
+    private fun applyOptimisticPlaybackAction(deviceId: String, play: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        val targetStatus = if (play) "playing" else "paused"
+        val tracked = arbitrator.getTrackedState(deviceId)
+
+        if (tracked != null && !tracked.isStopped) {
+            optimisticTracker.recordPlaybackCommand(deviceId, targetStatus, now)
+            val frozenPos = extrapolateCurrentPositionMs(tracked, now)
+            val optimisticState = tracked.copy(
+                status = targetStatus,
+                positionMs = frozenPos,
+                receivedElapsedRealtimeMs = now
+            )
+            mediaSessions[deviceId]?.setPlaybackState(buildPlaybackState(optimisticState, now))
+            val decision = arbitrator.onDeviceStateUpdated(optimisticState)
+            PairedPcRepository.updateLiveState(optimisticState, decision.activeDeviceId)
+            applyArbitrationDecision(decision)
+        }
+
+        sendEncryptedControl(
+            deviceId,
+            ControlCommandPayloadV1(action = if (play) "play" else "pause")
+        )
     }
 
     private fun releaseMediaSession(deviceId: String) {
@@ -316,6 +449,10 @@ class MediaBridgeService : Service() {
             }
         }
         volumeProviders.remove(deviceId)
+        lastMetadataSignatures.remove(deviceId)
+        volumeDragJobs.remove(deviceId)?.cancel()
+        pendingVolumeDragTarget.remove(deviceId)
+        optimisticTracker.clearDevice(deviceId)
     }
 
     private fun updateMediaSessionForState(profile: PairedPcProfile, state: DecryptedPcMediaState) {
@@ -327,53 +464,39 @@ class MediaBridgeService : Service() {
         }
 
         val session = getOrCreateMediaSession(profile, state.volumePercent)
-        volumeProviders[profile.deviceId]?.currentVolume = state.volumePercent.coerceIn(0, 100)
-
-        val metadataBuilder = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, state.title.ifBlank { state.deviceName })
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, state.artist.ifBlank { state.sourceApp })
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, state.album)
-            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, state.title.ifBlank { state.deviceName })
-            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, state.deviceName)
-            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, state.sourceApp)
-            .putLong(
-                MediaMetadataCompat.METADATA_KEY_DURATION,
-                if (state.durationMs > 0L) state.durationMs else -1L
-            )
-
-        if (state.artworkBitmap != null) {
-            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, state.artworkBitmap)
-            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, state.artworkBitmap)
-            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, state.artworkBitmap)
+        val clampedVol = state.volumePercent.coerceIn(0, 100)
+        volumeProviders[profile.deviceId]?.let { vp ->
+            if (vp.currentVolume != clampedVol) {
+                vp.currentVolume = clampedVol
+            }
         }
 
-        session.setMetadata(metadataBuilder.build())
+        val artId = System.identityHashCode(state.artworkBitmap)
+        val metadataSig = "${state.title}|${state.artist}|${state.album}|${state.deviceName}|${state.sourceApp}|${state.durationMs}|$artId"
+        if (lastMetadataSignatures[profile.deviceId] != metadataSig) {
+            lastMetadataSignatures[profile.deviceId] = metadataSig
+            val metadataBuilder = MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, state.title.ifBlank { state.deviceName })
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, state.artist.ifBlank { state.sourceApp })
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, state.album)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, state.title.ifBlank { state.deviceName })
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, state.deviceName)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, state.sourceApp)
+                .putLong(
+                    MediaMetadataCompat.METADATA_KEY_DURATION,
+                    if (state.durationMs > 0L) state.durationMs else -1L
+                )
 
-        var actions = PlaybackStateCompat.ACTION_PLAY or
-                PlaybackStateCompat.ACTION_PAUSE or
-                PlaybackStateCompat.ACTION_PLAY_PAUSE
-        if (state.canNext) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-        if (state.canPrevious) actions = actions or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-        if (state.canSeek && state.durationMs > 0L) actions = actions or PlaybackStateCompat.ACTION_SEEK_TO
+            if (state.artworkBitmap != null) {
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, state.artworkBitmap)
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, state.artworkBitmap)
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, state.artworkBitmap)
+            }
 
-        val playbackStateInt = when {
-            state.isPlaying -> PlaybackStateCompat.STATE_PLAYING
-            state.isPaused -> PlaybackStateCompat.STATE_PAUSED
-            else -> PlaybackStateCompat.STATE_STOPPED
+            session.setMetadata(metadataBuilder.build())
         }
-        val playbackSpeed = if (state.isPlaying) 1.0f else 0.0f
 
-        val playbackState = PlaybackStateCompat.Builder()
-            .setActions(actions)
-            .setState(
-                playbackStateInt,
-                state.positionMs,
-                playbackSpeed,
-                SystemClock.elapsedRealtime()
-            )
-            .build()
-
-        session.setPlaybackState(playbackState)
+        session.setPlaybackState(buildPlaybackState(state, state.receivedElapsedRealtimeMs))
     }
 
     private fun applyArbitrationDecision(decision: MultiPcSessionArbitrator.ArbitrationDecision) {
@@ -394,13 +517,19 @@ class MediaBridgeService : Service() {
             for (deviceId in mediaSessions.keys.toList()) {
                 releaseMediaSession(deviceId)
             }
+            lastNotificationSignature = null
             nm.cancel(MEDIA_NOTIFICATION_ID)
             return
         }
 
         val activeSession = mediaSessions[activeId] ?: return
-        val mediaNotification = buildActivePcMediaNotification(activeState, activeSession)
-        nm.notify(MEDIA_NOTIFICATION_ID, mediaNotification)
+        val artId = System.identityHashCode(activeState.artworkBitmap)
+        val notificationSig = "$activeId|${activeState.isPlaying}|${activeState.title}|${activeState.artist}|${activeState.deviceName}|${activeState.sourceApp}|$artId"
+        if (lastNotificationSignature != notificationSig) {
+            lastNotificationSignature = notificationSig
+            val mediaNotification = buildActivePcMediaNotification(activeState, activeSession)
+            nm.notify(MEDIA_NOTIFICATION_ID, mediaNotification)
+        }
     }
 
     private fun buildActivePcMediaNotification(
@@ -781,9 +910,15 @@ class MediaBridgeService : Service() {
             )
 
             serviceScope.launch(Dispatchers.Main) {
-                updateMediaSessionForState(profile, parsedState)
-                val decision = arbitrator.onDeviceStateUpdated(parsedState)
-                PairedPcRepository.updateLiveState(parsedState, decision.activeDeviceId)
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val reconciledState = optimisticTracker.reconcileIncomingState(
+                    deviceId = profile.deviceId,
+                    incoming = parsedState,
+                    nowElapsedMs = nowElapsed
+                )
+                updateMediaSessionForState(profile, reconciledState)
+                val decision = arbitrator.onDeviceStateUpdated(reconciledState)
+                PairedPcRepository.updateLiveState(reconciledState, decision.activeDeviceId)
                 applyArbitrationDecision(decision)
             }
         } catch (e: Exception) {
@@ -934,6 +1069,13 @@ class MediaBridgeService : Service() {
         }
         mediaSessions.clear()
         volumeProviders.clear()
+        lastMetadataSignatures.clear()
+        lastNotificationSignature = null
+        volumeDragJobs.values.forEach { it.cancel() }
+        volumeDragJobs.clear()
+        pendingVolumeDragTarget.clear()
+        lastVolumeDragSendMs.clear()
+        optimisticTracker.clearAll()
         artworkCache.clear()
         PairedPcRepository.setMqttConnected(false)
         serviceScope.cancel()
