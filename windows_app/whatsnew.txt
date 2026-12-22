@@ -1,1 +1,1 @@
-- Eliminated duplicate volume broadcasts and improved seek & rapid volume sync responsiveness with Android
+- Version sync with Android release for 16KB memory page-size compatibility

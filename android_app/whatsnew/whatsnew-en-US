@@ -1,1 +1,2 @@
-- Instant optimistic updates for volume buttons, seek bar scrubbing, and play/pause so phone controls never lag or snap back
+First public release! Control your Windows media playback from your Android device over any network, with end-to-end encrypted pairing.
+- Added Android 15+ 16 KB memory page size compatibility (updated CameraX)
