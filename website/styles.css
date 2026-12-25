@@ -1017,6 +1017,75 @@ a {
   padding: 0 14px;
 }
 
+/* Demo Trailer Section */
+.trailer-section {
+  padding-top: 24px;
+}
+
+.trailer-shell {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.trailer-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 4px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-dim);
+}
+
+.trailer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.trailer-label .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.7);
+}
+
+.trailer-yt-link {
+  color: var(--text-muted);
+  transition: color 0.15s;
+}
+
+.trailer-yt-link:hover {
+  color: var(--accent-bright);
+}
+
+.trailer-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #080808;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.trailer-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
 .store-badge-link {
   display: inline-flex;
   align-items: center;
@@ -1044,6 +1113,15 @@ a {
   width: auto;
   display: block;
   clip-path: inset(1.5px);
+}
+
+.store-badge-play {
+  background: #100f0d;
+}
+
+.store-badge-play img {
+  height: 44px;
+  clip-path: inset(2px);
 }
 
 /* Download Picker Modal */
@@ -1443,7 +1521,8 @@ a {
     margin-bottom: 24px;
   }
 
-  .demo-shell {
+  .demo-shell,
+  .trailer-shell {
     padding: 14px;
     border-radius: 12px;
   }

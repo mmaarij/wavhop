@@ -68,6 +68,8 @@
       "downloadUrl": "https://github.com/mmaarij/wavhop/releases/latest",
       "sameAs": [
         "https://github.com/mmaarij/wavhop",
+        "https://apps.microsoft.com/detail/9NDJK790N1DQ",
+        "https://play.google.com/store/apps/details?id=com.wavhop.app",
         "https://wavhop.statuspage.me/"
       ],
       "offers": {
@@ -157,7 +159,7 @@
           <div class="demo-topbar">
             <div class="demo-label">
               <span class="status-dot" aria-hidden="true"></span>
-              Interactive Bridge Preview
+              Interactive Preview
             </div>
             <div class="demo-hint">Try clicking controls on the Android card</div>
           </div>
@@ -257,6 +259,45 @@
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Demo Trailer -->
+    <section id="trailer" class="section trailer-section">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">See it in action</div>
+          <h2>Watch the 1-minute demo.</h2>
+          <p>
+            Real-time sync across Windows media playback, the wavhop system tray, and Android lock-screen, seek bar, and hardware volume controls.
+          </p>
+        </div>
+
+        <div class="trailer-shell">
+          <div class="trailer-topbar">
+            <div class="trailer-label">
+              <span class="dot" aria-hidden="true"></span>
+              <span>Demo</span>
+            </div>
+            <a
+              class="trailer-yt-link"
+              href="https://www.youtube.com/watch?v=IIV876ou-EY"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Watch on YouTube &rarr;
+            </a>
+          </div>
+          <div class="trailer-frame">
+            <iframe
+              src="https://www.youtube-nocookie.com/embed/IIV876ou-EY?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=IIV876ou-EY&amp;rel=0&amp;modestbranding=1&amp;playsinline=1"
+              title="wavhop - Spotify Connect for anything playing on Windows (Demo Trailer)"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen
+            ></iframe>
           </div>
         </div>
       </div>
@@ -494,7 +535,7 @@
             <div class="step-num">STEP 01</div>
             <h3>Install on Windows &amp; Android</h3>
             <p>
-              Run the lightweight per-user Windows installer (no admin prompt required) and install the signed Android APK on your phone or tablet.
+              Install wavhop from the Microsoft Store (or standalone .exe installer) on Windows, and from Google Play (or the signed APK) on Android.
             </p>
           </div>
           <div class="step-card">
@@ -624,8 +665,8 @@
                 Native background bridge supporting lock-screen controls, quick settings media cards, hardware volume buttons, and smartwatches.
               </p>
               <ul class="download-notes">
+                <li>&bull; Install via Google Play (automatic updates) or signed standalone .apk</li>
                 <li>&bull; Works on Android phones and tablets simultaneously</li>
-                <li>&bull; Signed release APK with seamless in-place updates</li>
                 <li>&bull; Grant Notifications &amp; Unrestricted Battery for 24/7 sync</li>
               </ul>
             </div>
@@ -638,12 +679,17 @@
                 Download APK
               </a>
               <a
-                class="btn"
-                href="https://github.com/mmaarij/wavhop/releases"
+                class="store-badge-link store-badge-play"
+                href="https://play.google.com/store/apps/details?id=com.wavhop.app"
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label="Get wavhop on Google Play"
               >
-                All Releases
+                <img
+                  src="assets/google-play-badge.svg"
+                  alt="Get it on Google Play"
+                  width="180"
+                />
               </a>
             </div>
           </div>
@@ -766,7 +812,29 @@
         <div class="dl-option-row">
           <div class="dl-option-meta">
             <div class="dl-option-title">
-              Signed Release APK <span class="dl-option-pill dl-option-pill-accent js-release-tag">Latest</span>
+              Google Play <span class="dl-option-pill dl-option-pill-accent">Recommended</span>
+            </div>
+            <p>Official Play Store release with automatic updates for Android 8.0+ phones and tablets.</p>
+          </div>
+          <a
+            class="store-badge-link store-badge-play"
+            href="https://play.google.com/store/apps/details?id=com.wavhop.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Get wavhop on Google Play"
+          >
+            <img
+              src="assets/google-play-badge.svg"
+              alt="Get it on Google Play"
+              width="180"
+            />
+          </a>
+        </div>
+
+        <div class="dl-option-row">
+          <div class="dl-option-meta">
+            <div class="dl-option-title">
+              Signed Release APK <span class="dl-option-pill js-release-tag">Latest</span>
             </div>
             <p>Direct install from GitHub Releases for Android 8.0+ phones and tablets.</p>
           </div>
@@ -776,21 +844,6 @@
             href="https://github.com/mmaarij/wavhop/releases/latest"
           >
             Download APK
-          </a>
-        </div>
-
-        <div class="dl-option-row">
-          <div class="dl-option-meta">
-            <div class="dl-option-title">GitHub Releases</div>
-            <p>Browse release notes, changelogs, and older builds on GitHub.</p>
-          </div>
-          <a
-            class="btn"
-            href="https://github.com/mmaarij/wavhop/releases"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            View All Releases
           </a>
         </div>
       </div>

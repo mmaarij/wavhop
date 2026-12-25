@@ -48,7 +48,7 @@ Pre-built binaries for Windows and Android are published automatically on the **
 4. *(Uninstalling via Windows **Settings → Apps → Installed Apps** cleanly removes the executable, Start Menu shortcut, auto-start registry entry, and all stored DPAPI credentials.)*
 
 ### 2. Install on Android (Android 8.0+ Phone or Tablet)
-1. Download **`Wavhop-android.apk`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest) onto your Android device and install it (enable *"Install unknown apps"* for your browser/files app if prompted).
+1. Install from **[Google Play](https://play.google.com/store/apps/details?id=com.wavhop.app)** *(recommended - automatic updates)* or download **`Wavhop-android.apk`** from the [latest release](https://github.com/mmaarij/wavhop/releases/latest) onto your Android device and install it (enable *"Install unknown apps"* for your browser/files app if prompted).
 2. Open **wavhop** and grant **Notifications** and **Unrestricted Battery** when prompted so the background bridge stays alive with the screen off and automatically reconnects after phone restarts.
 
 ### 3. Pair via QR Code (Zero-Config)
